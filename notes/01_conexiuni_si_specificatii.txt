@@ -1,0 +1,264 @@
+================================================================================
+DOCUMENTATIE HARDWARE SI CONEXIUNI - LINE FOLLOWER ROBOT V2 ("God of Cheese")
+================================================================================
+Proiect KiCad : God_of_cheeseLFR.kicad_pro / .kicad_sch / .kicad_pcb
+Scop fisier   : Referinta completa pentru scrierea codului (firmware) si
+                intelegerea functionarii fiecarei componente hardware.
+
+--------------------------------------------------------------------------------
+1. PRIVIRE DE ANSAMBLU ASUPRA SISTEMULUI
+--------------------------------------------------------------------------------
+Robotul este un Line Follower bazat pe un microcontroler ESP32-S3 (YD-ESP32-S3),
+alimentat dintr-o baterie Li-Po (3S, ~11.1V nominal / 12.6V incarcat complet).
+- Tensiunea bateriei (VBAT) alimenteaza direct driverul de motoare (DRV8833)
+  pentru a obtine turatie/cuplu maxim la motoarele N20.
+- Un convertor DC-DC Buck (BUCKY) coboara tensiunea la +3.3V pentru a alimenta
+  ESP32-S3, matricea de 16 senzori de linie (Pololu QTR-MD-16RC) si pinul de
+  enable (EEP) al driverului DRV8833.
+- Citirea liniei se face cu 16 senzori IR (SEN1..SEN16) cu control separat
+  pentru LED-urile pare (EVEN) si impare (ODD).
+- Controlul celor 2 motoare DC (Motor A = stanga/dreapta, Motor B = perechea
+  opusa) se face prin 4 pini PWM/digitali (AIN1, AIN2, BIN1, BIN2).
+
+--------------------------------------------------------------------------------
+2. MICROCONTROLER: U6 - YD-ESP32-S3 (ESP32-S3-N16R8)
+--------------------------------------------------------------------------------
+Cum functioneaza:
+  Placa de dezvoltare bazata pe ESP32-S3 (dual-core Xtensa LX7 pana la 240 MHz,
+  16 MB Flash, 8 MB PSRAM, Wi-Fi/BLE integrat, USB nativ).
+  Tensiune logica: 3.3V (ATENȚIE: pinii GPIO NU sunt toleranti la 5V!).
+  Alimentare pe placa: prin pinii 3V3 (pini 1 si 2) de la convertorul Buck.
+  La conectarea prin USB pentru programare, decuplati bateria sau opriti
+  intrerupatorul S1 pentru a evita conflicte pe rail-ul de 3.3V.
+
+Tabel complet de pini U6 (YD-ESP32-S3):
+  Pin | Nume Pin | Net / Semnal   | Directie / Rol in cod
+  ----+----------+----------------+---------------------------------------------
+   1  | 3V3      | +3V3           | Alimentare 3.3V (de la BUCKY OUT+)
+   2  | 3V3      | +3V3           | Alimentare 3.3V (de la BUCKY OUT+)
+   3  | RST      | (Neconectat)   | Reset hardware (buton RST pe placa)
+   4  | GPIO4    | /BAT_LEVEL     | INPUT ANALOG (ADC1_CH3) - Nivel baterie
+   5  | GPIO5    | /SEN1          | INPUT/OUTPUT - Senzor linie 1
+   6  | GPIO6    | /SEN3          | INPUT/OUTPUT - Senzor linie 3
+   7  | GPIO7    | /SEN5          | INPUT/OUTPUT - Senzor linie 5
+   8  | GPIO15   | /SEN7          | INPUT/OUTPUT - Senzor linie 7
+   9  | GPIO16   | /SEN9          | INPUT/OUTPUT - Senzor linie 9
+  10  | GPIO17   | /SEN11         | INPUT/OUTPUT - Senzor linie 11
+  11  | GPIO18   | /SEN13         | INPUT/OUTPUT - Senzor linie 13
+  12  | GPIO8    | /SEN15         | INPUT/OUTPUT - Senzor linie 15
+  13  | GPIO3    | (Neconectat)   | Liber (Strapping pin JTAG)
+  14  | GPIO46   | (Neconectat)   | Liber (Strapping pin, doar input recomandat)
+  15  | GPIO9    | /SEN16         | INPUT/OUTPUT - Senzor linie 16
+  16  | GPIO10   | /SEN14         | INPUT/OUTPUT - Senzor linie 14
+  17  | GPIO11   | /AIN1          | OUTPUT (PWM) - Motor A directie/viteza 1
+  18  | GPIO12   | /AIN2          | OUTPUT (PWM) - Motor A directie/viteza 2
+  19  | GPIO13   | /BIN1          | OUTPUT (PWM) - Motor B directie/viteza 1
+  20  | GPIO14   | /BIN2          | OUTPUT (PWM) - Motor B directie/viteza 2
+  21  | 5V       | (Neconectat)   | Nepopulat in circuit (alimentat pe 3V3)
+  22  | GND      | GND            | Masa comuna
+  23  | GND      | GND            | Masa comuna
+  24  | GND      | GND            | Masa comuna
+  25  | GPIO19   | (Neconectat)   | USB D- (rezervat USB nativ)
+  26  | GPIO20   | (Neconectat)   | USB D+ (rezervat USB nativ)
+  27  | GPIO21   | (Neconectat)   | Liber
+  28  | GPIO47   | /SEN12         | INPUT/OUTPUT - Senzor linie 12
+  29  | GPIO48   | (Neconectat)   | Liber (LED RGB integrat pe unele placi YD)
+  30  | GPIO45   | (Neconectat)   | Liber (Strapping pin VDD_SPI)
+  31  | GPIO0    | (Neconectat)   | Buton BOOT pe placa
+  32  | GPIO35   | (Neconectat)   | Rezervat PSRAM Octal (N16R8) - NU folosi!
+  33  | GPIO36   | (Neconectat)   | Rezervat PSRAM Octal (N16R8) - NU folosi!
+  34  | GPIO37   | (Neconectat)   | Rezervat PSRAM Octal (N16R8) - NU folosi!
+  35  | GPIO38   | /EVEN          | OUTPUT - Control LED-uri IR pare (QTR)
+  36  | GPIO39   | /ODD           | OUTPUT - Control LED-uri IR impare (QTR)
+  37  | GPIO40   | /SEN10         | INPUT/OUTPUT - Senzor linie 10
+  38  | GPIO41   | /SEN8          | INPUT/OUTPUT - Senzor linie 8
+  39  | GPIO42   | /SEN6          | INPUT/OUTPUT - Senzor linie 6
+  40  | GPIO2    | /SEN4          | INPUT/OUTPUT - Senzor linie 4
+  41  | GPIO1    | /SEN2          | INPUT/OUTPUT - Senzor linie 2
+  42  | GPIO44   | (Neconectat)   | UART0 RX
+  43  | GPIO43   | (Neconectat)   | UART0 TX
+  44  | GND      | GND            | Masa comuna
+
+--------------------------------------------------------------------------------
+3. SENZORI DE LINIE: J3 - Pololu QTR-MD-16RC Reflectance Sensor Array
+--------------------------------------------------------------------------------
+Cum functioneaza (IMPORTANT PENTRU COD!):
+  Aceasta este o bara cu 16 senzori infrarosu (IR) de tip RC (Reflectance
+  Capacitance), NU analogica. Fiecare senzor contine un LED emitator IR si un
+  fototranzistor conectat intr-un circuit RC.
+  Nota: Pinii GPIO38..42 si GPIO47 NU au ADC pe ESP32-S3, ceea ce confirma ca
+  modulul este varianta digitala/RC (QTR-MD-16RC), unde citirea se face prin
+  masurarea timpului de descarcare a condensatorului pe orice pin GPIO digital!
+
+  Algoritmul de citire a unui senzor QTR-RC:
+    1. Porneste emitatoarele IR (EVEN = HIGH, ODD = HIGH).
+    2. Seteaza pinul GPIO al senzorului ca OUTPUT si scrie HIGH (incarca
+       condensatorul de pe senzor timp de ~10 us).
+    3. Seteaza pinul GPIO ca INPUT (fara pull-up/pull-down).
+    4. Masoara timpul (in microsecunde, cu micros() sau timer hardware) pana
+       cand pinul scade la LOW (sau pana la un timeout, ex: 2000-2500 us).
+       - Suprafata ALBA (reflecta IR mult): fototranzistorul conduce puternic ->
+         condensatorul se descarca REPEDE -> timp MIC (valoare mica).
+       - Suprafata NEAGRA (absoarbe IR): fototranzistorul conduce slab ->
+         condensatorul se descarca GREU -> timp MARE (valoare mare).
+    5. (Optional) Opreste emitatoarele IR (EVEN = LOW, ODD = LOW) pentru a
+       masura lumina ambientala sau pentru economie de energie.
+  Alternativ, se poate folosi libraria oficiala Pololu `QTRSensors` (configurata
+  in mod `QTRType::RC`) cu vectorul de pini de mai jos.
+
+  Control emitatoare IR:
+    - /EVEN -> GPIO38 (controleaza LED-urile senzorilor pari: 2,4,6,8,10,12,14,16)
+    - /ODD  -> GPIO39 (controleaza LED-urile senzorilor impari: 1,3,5,7,9,11,13,15)
+    - HIGH = LED-uri IR aprinse (consum ~30-50mA), LOW = stinse.
+    - Separarea EVEN/ODD permite citirea alternata pentru a reduce interferenta
+      optica (crosstalk) intre senzori vecini, sau pornirea simultana pentru
+      viteza maxima.
+
+Conector J3 (2x12 pini, cablu panglica 24 fire):
+  Pin J3 | Net      | Pin ESP32-S3 | Pin J3 | Net      | Pin ESP32-S3
+  -------+----------+--------------+--------+----------+-------------
+   1a    | GND      | GND          |  1b    | GND      | GND
+   2a    | +3V3     | +3V3         |  2b    | +3V3     | +3V3
+   3a    | /EVEN    | GPIO38       |  3b    | /ODD     | GPIO39
+   4a    | /SEN2    | GPIO1        |  4b    | /SEN1    | GPIO5
+   5a    | /SEN4    | GPIO2        |  5b    | /SEN3    | GPIO6
+   6a    | /SEN6    | GPIO42       |  6b    | /SEN5    | GPIO7
+   7a    | /SEN8    | GPIO41       |  7b    | /SEN7    | GPIO15
+   8a    | /SEN10   | GPIO40       |  8b    | /SEN9    | GPIO16
+   9a    | /SEN12   | GPIO47       |  9b    | /SEN11   | GPIO17
+  10a    | /SEN14   | GPIO10       | 10b    | /SEN13   | GPIO18
+  11a    | /SEN16   | GPIO9        | 11b    | /SEN15   | GPIO8
+  12a    | GND      | GND          | 12b    | GND      | GND
+
+Vector gata de copiat pentru cod (ordine SEN1 -> SEN16):
+  const uint8_t SENSOR_PINS[16] = {
+    5,   // SEN1  (GPIO5)
+    1,   // SEN2  (GPIO1)
+    6,   // SEN3  (GPIO6)
+    2,   // SEN4  (GPIO2)
+    7,   // SEN5  (GPIO7)
+    42,  // SEN6  (GPIO42)
+    15,  // SEN7  (GPIO15)
+    41,  // SEN8  (GPIO41)
+    16,  // SEN9  (GPIO16)
+    40,  // SEN10 (GPIO40)
+    17,  // SEN11 (GPIO17)
+    47,  // SEN12 (GPIO47)
+    18,  // SEN13 (GPIO18)
+    10,  // SEN14 (GPIO10)
+    8,   // SEN15 (GPIO8)
+    9    // SEN16 (GPIO9)
+  };
+  #define EMITTER_EVEN_PIN 38
+  #define EMITTER_ODD_PIN  39
+
+--------------------------------------------------------------------------------
+4. DRIVER MOTOARE: U5 - DRV8833 (Dual H-Bridge Motor Driver)
+--------------------------------------------------------------------------------
+Cum functioneaza:
+  DRV8833 este un driver dublu punte-H capabil sa controleze 2 motoare DC
+  bidirectionale (pana la ~1.5A continuu / 2A varf per canal, tensiune motor
+  VM intre 2.7V si 10.8V nominal conform datasheet TI — atentie cu LiPo 3S la
+  12.6V plin, este peste limita nominala de 10.8V a DRV8833 original!).
+  - Pinul EEP (nSLEEP, pin 7) este legat direct la +3V3, deci driverul este
+    activ permanent cand robotul este pornit.
+  - Pinul ULT (nFAULT, pin 12) este neconectat.
+  - Alimentarea de putere (VCC/VM, pin 4) vine direct din VBAT, filtrata de
+    condensatorii C1 (electrolitic polarizat) si C3 (ceramic).
+
+Conexiuni DRV8833:
+  Pin DRV8833 | Nume | Net      | Conectat la
+  ------------+------+----------+------------------------------------------
+   1          | IN4  | /BIN2    | ESP32 GPIO14 (U6 pin 20)
+   2          | IN3  | /BIN1    | ESP32 GPIO13 (U6 pin 19)
+   3          | GND  | GND      | Masa comuna
+   4          | VCC  | VBAT     | Tensiune baterie (+C1, +C3 spre GND)
+   5          | IN2  | /AIN2    | ESP32 GPIO12 (U6 pin 18)
+   6          | IN1  | /AIN1    | ESP32 GPIO11 (U6 pin 17)
+   7          | EEP  | +3V3     | +3.3V (nSLEEP legat permanent HIGH)
+   8          | OUT1 | /MOT_A_1 | Pad J4 (Motor A borna 1)
+   9          | OUT2 | /MOT_A_2 | Pad J5 (Motor A borna 2)
+  10          | OUT3 | /MOT_B_1 | Pad J6 (Motor B borna 1)
+  11          | OUT4 | /MOT_B_2 | Pad J7 (Motor B borna 2)
+  12          | ULT  | (NC)     | Neconectat
+
+Logica de control (Tabela de adevar DRV8833 per canal):
+  Pentru fiecare motor (ex. Motor A: IN1=AIN1, IN2=AIN2):
+    IN1 = PWM, IN2 = LOW   -> Rotatie INAINTE (viteza proportionala cu PWM)
+    IN1 = LOW, IN2 = PWM   -> Rotatie INAPOI  (viteza proportionala cu PWM)
+    IN1 = HIGH, IN2 = HIGH -> FRANA (Slow decay / Brake) - oprire rapida!
+    IN1 = LOW,  IN2 = LOW  -> LIBER (Fast decay / Coast) - roata se invarte liber
+  Nota: Pentru liniaritate mai buna a turatiei la viteze mici, in roboti LFR se
+  prefera adesea modul "Slow Decay": tii un pin HIGH si aplici PWM inversat
+  (100% - duty) pe celalalt pin, sau folosesti Fast Decay (un pin LOW, celalalt PWM).
+  Sensul fizic (inainte/inapoi) depinde de cum sunt lipite firele motoarelor
+  GA12-N20 pe pad-urile J4/J5 si J6/J7 — verificati la primul test si inversati
+  IN1/IN2 in cod daca un motor merge invers.
+
+Constante gata de copiat pentru cod:
+  #define MOTOR_A_IN1 11  // GPIO11 -> AIN1
+  #define MOTOR_A_IN2 12  // GPIO12 -> AIN2
+  #define MOTOR_B_IN1 13  // GPIO13 -> BIN1
+  #define MOTOR_B_IN2 14  // GPIO14 -> BIN2
+
+--------------------------------------------------------------------------------
+5. ALIMENTARE, INTRERUPATOR SI MONITORIZARE BATERIE
+--------------------------------------------------------------------------------
+5.1. Conector Baterie: BA_CON (J1, B2B-PH-K-S, JST-PH 2 pini)
+  - Pin 1: /VBAT_RAW (Plus baterie Li-Po)
+  - Pin 2: GND       (Minus baterie)
+
+5.2. Intrerupator Principal: SWITCH (S1, SS12D00G3 - SPDT Slide Switch)
+  - Pin 1 (NC) : Neconectat
+  - Pin 2 (COM): VBAT (alimentarea principala comutata a robotului)
+  - Pin 3 (NO) : /VBAT_RAW (de la baterie)
+  Functionare: Cand comutatorul leaga pinii 2-3, robotul primeste tensiune VBAT.
+
+5.3. Dioda de protectie: DIO (D1)
+  - Pin 2 (Anod)  : VBAT
+  - Pin 1 (Catod) : U4 (BUCKY) Pin 1 (IN+)
+  Functionare: Protejeaza convertorul Buck impotriva polaritatii inverse si
+  introduce o cadere de tensiune de ~0.3V - 0.7V pe intrarea Buck-ului.
+
+5.4. Convertor DC-DC Step-Down: BUCKY (U4, modul Buck reglat la 3.3V)
+  - Pin 1 (IN+) : Catodul diodei D1 (tensiune din VBAT)
+  - Pin 2 (EN)  : Neconectat (activat implicit pe modul)
+  - Pin 3 (OUT+): +3V3 (alimenteaza ESP32-S3, QTR-MD-16RC, DRV8833 EEP)
+  - Pin 4 (GND) : GND
+  Functionare: Transforma tensiunea bateriei (~7.4V - 12.6V) in +3.3V stabilizat
+  cu eficienta ridicata (comutatie), fara sa se incalzeasca excesiv.
+  IMPORTANT: Inainte de a lipi/alimenta ESP32-S3, verificati cu multimetrul ca
+  iesirea BUCKY (OUT+) este reglata exact la 3.3V!
+
+5.5. Divizor rezistiv pentru masurarea bateriei: R1, R2, C4 -> /BAT_LEVEL
+  - R1 = 100 kOhm : intre VBAT si /BAT_LEVEL
+  - R2 = 33 kOhm  : intre /BAT_LEVEL si GND
+  - C4            : condensator de filtrare intre /BAT_LEVEL si GND (reduce zgomotul)
+  - /BAT_LEVEL    : conectat la GPIO4 (U6 Pin 4, ADC1_CH3)
+
+  Formula de calcul pentru cod:
+    Factor divizor = R2 / (R1 + R2) = 33000 / (100000 + 33000) = 33 / 133 ≈ 0.24812
+    Raport invers  = (R1 + R2) / R2 = 133 / 33 ≈ 4.0303
+    Exemplu: la VBAT = 12.6V -> V_ADC = 12.6 * 0.24812 = 3.126V (sigur sub 3.3V).
+    In cod (folosind analogReadMilliVolts(4) pe ESP32-S3):
+      float vbat = (analogReadMilliVolts(4) / 1000.0f) * (133.0f / 33.0f);
+    Nota din poze: Daca R1 si R2 nu sunt inca lipite pe PCB, citirea de pe
+    GPIO4 va fi flotanta/zero pana la popularea lor.
+
+5.6. Condensatori de decuplare pe VBAT: C1, C3
+  - C1 (electrolitic polarizat) si C3 (ceramic) sunt conectati intre VBAT si GND
+    langa DRV8833 pentru a absorbi varfurile de curent ale motoarelor la pornire
+    sau franare brusca.
+
+--------------------------------------------------------------------------------
+6. REZUMAT RAPID PENTRU CONFIGURAREA FIRMWARE-ULUI
+--------------------------------------------------------------------------------
+- Platforma      : ESP32-S3 (Arduino / ESP-IDF / PlatformIO - board esp32-s3-devkitc-1
+                   sau YD-ESP32-S3 N16R8 cu QIO Flash + OPI PSRAM)
+- Motoare PWM    : GPIO 11 (AIN1), 12 (AIN2), 13 (BIN1), 14 (BIN2)
+- Senzori QTR-RC : 16 pini -> {5, 1, 6, 2, 7, 42, 15, 41, 16, 40, 17, 47, 18, 10, 8, 9}
+- Emitatoare IR  : GPIO 38 (EVEN), GPIO 39 (ODD)
+- Baterie (ADC)  : GPIO 4 (raport ~4.0303x)
+- Pini INTERZISI : GPIO 35, 36, 37 (folositi intern de PSRAM-ul Octal pe N16R8),
+                   GPIO 19, 20 (USB nativ).
+================================================================================

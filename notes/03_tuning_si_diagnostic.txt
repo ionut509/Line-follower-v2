@@ -1,0 +1,87 @@
+================================================================================
+GHID DE TUNING PE PISTA SI DIAGNOSTIC - GOD OF CHEESE LFR V2
+================================================================================
+
+--------------------------------------------------------------------------------
+1. PROCEDURA DE PORNIRE IN SIGURANTA (PRIMUL TEST)
+--------------------------------------------------------------------------------
+1. Verifica hardware inainte de alimentare:
+   - Convertorul Buck (BUCKY) scoate exact +3.3V pe pinul OUT+.
+   - Verifica polaritatea bateriei 2S Li-Po pe conectorul BA_CON.
+2. Upload firmware din Arduino IDE:
+   - Board           : ESP32S3 Dev Module
+   - Flash Size      : 16MB (128Mb)
+   - PSRAM           : OPI PSRAM
+   - USB CDC On Boot : Enabled
+3. Conecteaza telefonul la Wi-Fi:
+   - SSID  : GodOfCheese-LFR
+   - Parola: cheese1234
+   - URL   : http://192.168.4.1
+4. Calibrare senzori:
+   - Pune robotul cu bara de senzori deasupra liniei.
+   - Apasa "Calibrare Manuala (4s)" si misca bara stanga-dreapta peste linie
+     astfel incat TOTI cei 16 senzori sa treaca atat pe alb cat si pe negru,
+     SAU foloseste "Calibrare Auto (Sweep)" (se roteste singur 2.4s).
+   - Verifica pe graficul live din telefon: senzorii de pe linie trebuie sa
+     urce spre 800-1000, iar cei de pe alb sa stea sub 100-150.
+5. Verificare sens motoare (cu robotul ridicat sau pe masa la viteza mica):
+   - Seteaza `Max Speed = 35%`, `Target Motor Voltage = 5.0V`.
+   - Apasa `START` si pune linia sub senzorii din stanga / dreapta:
+     * Daca o roata se invarte inapoi cand trebuie sa mearga inainte, bifeaza
+       `Inversare Motor A` sau `Inversare Motor B` in aplicatia de pe telefon
+       si apasa `Salveaza in Flash`.
+
+--------------------------------------------------------------------------------
+2. CUM REGLEZI CONSTANTELE PID PAS CU PAS
+--------------------------------------------------------------------------------
+Valorile implicite simulate sunt un punct de start solid:
+  targetV = 6.0V | maxSpd = 75% | cornerSpd = 38%
+  Kp = 1.05 | Ki = 0.05 | Kd = 0.042 | Kff = 0.30 | curvGain = 0.85
+
+Simptome si corectii:
+  1) Robotul oscileaza rapid (tremura stanga-dreapta pe linie dreapta):
+     -> Scade `Kp` cu cate 0.10 SAU creste `Kd` cu cate 0.005 - 0.010.
+  2) Robotul raspunde lenes si iese larg in exteriorul curbelor:
+     -> Creste `Kp` cu cate 0.10 - 0.15 si `Kff` cu cate 0.05.
+  3) Robotul intra prea tare in curbe de 90 deg si nu apuca sa ia virajul:
+     -> Creste `curvGain` (ex: 1.00 - 1.25) si scade `cornerSpd` (ex: 30-34%).
+  4) Robotul ramane usor decalat pe curbe lungi (eroare stationara):
+     -> Creste usor `Ki` (ex: 0.06 - 0.10). Nu depasi 0.20 (produce balans).
+  5) Vrei viteza maxima mai mare pe liniile drepte:
+     -> Creste `targetV` treptat spre 7.0V - 7.8V (sau `maxSpd` spre 85-95%).
+        Dupa ce cresti `targetV`, s-ar putea sa fie nevoie de +10..15% `Kd`
+        pentru a pastra amortizarea.
+
+--------------------------------------------------------------------------------
+3. CUM FOLOSESTI MODUL AUTO-LEARN (OPRIT IMPLICIT)
+--------------------------------------------------------------------------------
+1. Incepe cu `Auto-Learn` OPRIT si asigura-te ca robotul urmareste deja linia
+   stabil la viteza medie (ex: 55-65%).
+2. Activeaza switch-ul `Mod Auto-Learn PID` din telefon.
+3. Lasa robotul sa faca 2-3 ture pe pista. La fiecare 450 ms, algoritmul
+   evalueaza costul `J` (eroare medie patratica + jitter derivata + oscilatii)
+   si ajusteaza fin `Kp` si `Kd`.
+4. Cand robotul merge cel mai curat si `Cost` din UI scade si se stabilizeaza:
+   - Opreste `Auto-Learn` si apasa `Salveaza in Flash` pentru a pastra noile
+     valori optimizate!
+
+--------------------------------------------------------------------------------
+4. DIAGNOSTIC RAPID PENTRU STARILE DE PE TELEFON
+--------------------------------------------------------------------------------
+- `IDLE`              : Robot oprit, motoare decuplate (coast), consum minim.
+- `RUNNING`           : Urmarire normala cu PID anticipativ.
+- `CORNER_90_L / R`   : A detectat viraj strans >= 90 deg pe stanga/dreapta.
+- `LOST_SEARCH`       : A pierdut linia; pivoteaza spre ultima directie valida.
+- `LOST_BACKTRACK`    : A depasit 180 ms fara linie; da usor inapoi spre pista.
+- `OFF_TRACK_STOPPED` : A depasit `lostMs` fara linie sau a fost ridicat in aer;
+                        motoare blocate/oprite de siguranta. Apasa START dupa
+                        ce il pui inapoi pe linie.
+- `LOW_BATTERY`       : Tensiunea bateriei 2S a scazut sub 6.40V (protectie LiPo).
+                        Incarca bateria inainte de a continua!
+
+Nota despre citirea bateriei (`Estimat 2S (R1/R2 lipsa)`):
+  Daca rezistentele R1 (100k) si R2 (33k) nu sunt lipite pe PCB, ESP32 citeste
+  ~0V pe GPIO4. Codul detecteaza automat acest lucru si foloseste 7.80V ca
+  referinta de siguranta. Dupa lipirea R1=100k si R2=33k, telemetria va trece
+  automat pe `Baterie 2S (ADC)` cu citire reala la sutime de volt.
+================================================================================

@@ -1,0 +1,85 @@
+================================================================================
+GHID PENTRU INTERVENTII ULTERIOARE IN COD - GOD OF CHEESE LFR V2
+================================================================================
+Fisiere firmware:
+  - God_of_Cheese_LFR/God_of_Cheese_LFR.ino : Logica RTOS, senzori, PID, motoare
+  - God_of_Cheese_LFR/web_ui.h              : Interfata web (HTML/CSS/JS)
+
+--------------------------------------------------------------------------------
+1. ARHITECTURA DUAL-CORE (FREERTOS)
+--------------------------------------------------------------------------------
+ESP32-S3 are 2 nuclee (Core 0 si Core 1). Separarea este esentiala pentru ca
+Wi-Fi sa NU intrerupa bucla PID:
+
+- CORE 1 -> controlTask() (prioritate inalta: configMAX_PRIORITIES - 2)
+  * Citire baterie 2S (GPIO4 ADC) si calcul voltScale = targetV / vbat
+  * Citire paralela pe registre a celor 16 senzori QTR-MD-16RC (<= 1.8 ms)
+  * Calcul pozitie linie, PID anticipativ, detector curbe 90 deg, intersectii
+  * Recuperare pierdere linie (Search -> Backtrack -> Off-Track Stop)
+  * Comanda motoare DRV8833 (20 kHz PWM Slow-Decay)
+  * Regula de aur: NU pune Serial.print(), delay() mari sau cod Wi-Fi in bucla
+    de cursa din controlTask()!
+
+- CORE 0 -> loop() + Wi-Fi SoftAP + WebServer + DNSServer
+  * Serveste pagina web si API-urile JSON (/api/status, /api/config, /api/cmd)
+  * Citeste butonul fizic BOOT (GPIO0): scurt = START/STOP, lung 1.5s = Wi-Fi
+  * Sincronizarea datelor intre Core 0 si Core 1 se face prin spinlock-ul `mux`:
+      portENTER_CRITICAL(&mux);
+      ... citire/scriere cfg sau tel ...
+      portEXIT_CRITICAL(&mux);
+
+--------------------------------------------------------------------------------
+2. HARTA SECTIUNILOR DIN God_of_Cheese_LFR.ino
+--------------------------------------------------------------------------------
+Sectiunea 1 : Definitii pini hardware (QTR_PINS[16], PIN_EMITTER_*, PIN_AIN*/BIN*)
+Sectiunea 2 : Constante PWM (20 kHz), QTR_TIMEOUT_US (1800 us), BAT_DIV_RATIO
+Sectiunea 3 : Structurile `Config` (parametri salvati in NVS) si `Telemetry`
+Sectiunea 4 : `initQTR()`, `readQTRRaw()`, `readQTRNorm()` (registre GPIO.in / in1)
+Sectiunea 5 : `initMotors()`, `setChannelSlowDecay()`, `setMotors()`, `brakeMotors()`
+Sectiunea 6 : `loadDefaults()`, `saveSettings()`, `loadSettings()` (NVS Flash)
+Sectiunea 7 : `struct AutoLearner` (Online Bounded Twiddle pe Kp si Kd)
+Sectiunea 8 : `controlTask()` (masina de stari completa + PID + siguranta)
+Sectiunea 9 : `startWiFiAP()`, `stopWiFiAP()`, `setupWebServer()`
+Sectiunea 10: `setup()` si `loop()` (buton BOOT + server web)
+
+--------------------------------------------------------------------------------
+3. CUM FACI MODIFICARI FRECVENTE (RETETE RAPIDE)
+--------------------------------------------------------------------------------
+3.1. Vrei sa adaugi un parametru nou in Config si sa apara pe telefon:
+  Pas 1: Adauga campul in `struct Config` (Sectiunea 3) cu o valoare default.
+         ATENTIE: daca schimbi dimensiunea `sizeof(Config)`, vechile date din
+         Flash (NVS) nu vor mai potrivi ca lungime si se vor reseta la default
+         (comportament sigur).
+  Pas 2: Expune-l in `setupWebServer()` la `/api/config` (atat la citire JSON,
+         cat si la scriere `if (server.hasArg("..."))`).
+  Pas 3: Adauga slider/toggle in `web_ui.h` + citire in `loadCfg()` si trimitere
+         in `pushCfg()`.
+
+3.2. Vrei sa schimbi comportamentul la curbe de 90 de grade / intersectii:
+  - In `controlTask()`, cauta `leftCluster` / `rightCluster` si `crossingLine`:
+    * `leftCluster` numara cati senzori din {SEN1..SEN6} au valoare > 420.
+    * `rightCluster` numara cati senzori din {SEN11..SEN16} au valoare > 420.
+    * Daca vrei prag mai sensibil pentru 90 deg, schimba `>= 4` in `>= 3`.
+    * Daca vrei viteza mai mare in curba 90 deg, ajusteaza `cornerSpd * 0.78f`.
+
+3.3. Vrei sa adaugi un modul extern pe pinii liberi ai ESP32-S3:
+  Pini LIBERI si SIGURI disponibili pe U6:
+    - GPIO21 (pin 27) - ideal pentru buzzer pasiv / LED de stare / senzor start
+    - GPIO43 (pin 43), GPIO44 (pin 42) - UART0 TX/RX (sau I2C pentru OLED)
+    - GPIO48 (pin 29) - LED RGB WS2812 pe unele placi YD-ESP32-S3
+  Pini INTERZISI (NU ATINGE):
+    - GPIO35, GPIO36, GPIO37 : ocupati intern de Octal PSRAM (ESP32-S3-N16R8)
+    - GPIO19, GPIO20         : USB nativ (D- / D+)
+    - GPIO0, GPIO3, GPIO45, GPIO46 : Strapping pins la boot
+
+3.4. Vrei sa modifici frecventa / rezolutia QTR-RC:
+  - `QTR_TIMEOUT_US` = 1800 us (la 1800 us -> ~550 Hz rata minima).
+  - Daca pista e foarte contrastanta si negrul se descarca in 900-1100 us,
+    poti scadea `QTR_TIMEOUT_US` la `1200` pentru a urca bucla la ~800 Hz!
+
+3.5. Vrei sa schimbi Slow-Decay cu Fast-Decay pe DRV8833:
+  - In `setChannelSlowDecay()`, Slow-Decay tine un pin HIGH si moduleaza celalalt
+    pin (1023 - duty). Pentru Fast-Decay, tine un pin 0 si da `duty` pe celalalt.
+    Slow-Decay este recomandat pentru line follower deoarece da cuplu liniar la
+    turatii mici si frana naturala pe curbe.
+================================================================================

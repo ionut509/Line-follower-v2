@@ -1,56 +1,79 @@
-# Line Follower Robot v2 · God of Cheese
+# Line Follower v2 · God of Cheese
 
-![KiCad 10](https://img.shields.io/badge/KiCad-10.0-blue)
-![Hardware](https://img.shields.io/badge/project-PCB%20%26%20schematic-orange)
-![ROBOTEC UPT 2027](https://img.shields.io/badge/ROBOTEC-UPT%202027-yellow)
+![ESP32-S3](https://img.shields.io/badge/MCU-ESP32--S3--N16R8-blue)
+![Arduino IDE](https://img.shields.io/badge/Firmware-Arduino%20IDE-00979D)
+![KiCad 10](https://img.shields.io/badge/Hardware-KiCad%2010.0-orange)
+![Battery 2S](https://img.shields.io/badge/Battery-2S%20Li--Po-green)
 
-Line follower robot hardware for **ROBOTEC UPT 2027**. This repository contains the **God of Cheese** KiCad project, its custom libraries, mechanical models, and existing fabrication exports.
+Robot complet **Line Follower v2 ("God of Cheese")** — firmware avansat pentru **ESP32-S3** în Arduino IDE, control wireless de pe telefon, proiect hardware **KiCad 10**, modele mecanice 3D și documentație completă pentru dezvoltare ulterioară.
 
-The design includes an **ESP32-S3**, a **DRV8833** motor driver, a buck converter, battery connection, slide switch, and motor/sensor connections. Firmware is not included in this repository.
+| Vedere de sus | Vedere laterală | Test pe podea |
+| :---: | :---: | :---: |
+| ![Vedere de sus](media/robot_top_view.jpeg) | ![Vedere laterală](media/robot_side_view.jpeg) | ![Test pe podea](media/robot_test_floor.png) |
 
-## PCB
+---
 
-| Front | Back (mirrored) |
-| :---: | :---: |
-| ![Front copper and silkscreen](docs/pcb-front.svg) | ![Back copper and silkscreen, mirrored](docs/pcb-back.svg) |
+## Firmware (Evidențiat) — [`God_of_Cheese_LFR/`](God_of_Cheese_LFR/)
 
-These previews are generated from the committed PCB and show copper, silkscreen, and board outline.
+Codul principal se află în [**`God_of_Cheese_LFR/God_of_Cheese_LFR.ino`**](God_of_Cheese_LFR/God_of_Cheese_LFR.ino) împreună cu interfața web [**`God_of_Cheese_LFR/web_ui.h`**](God_of_Cheese_LFR/web_ui.h) (fără biblioteci externe necesare; testat și compilat cu `arduino-cli` + `esp32 4.0.0`).
 
-## Schematic
+### Ce include firmware-ul
+- **Arhitectură Dual-Core FreeRTOS**:
+  - **Core 1**: buclă deterministă de mare viteză (`500+ Hz`) pentru citire paralelă pe registre GPIO a celor 16 senzori `QTR-MD-16RC`, calcul PID anticipativ și control PWM `20 kHz` (Slow-Decay) pe `DRV8833`.
+  - **Core 0**: Wi-Fi SoftAP + Portal Captiv + Dashboard Web mobil + buton fizic `BOOT`.
+- **Control complet de pe telefon**:
+  - Conectare la Wi-Fi **`GodOfCheese-LFR`** (parola: **`cheese1234`**) → **`http://192.168.4.1`**.
+  - **START / STOP**, **Calibrare Auto (Sweep 2.4s)** / **Manuală (4s)**, grafic live cu cei 16 senzori și eroarea liniei.
+  - **Limitare & compensare tensiune motoare (`3.0V – 8.4V`)** față de bateria 2S citită pe `GPIO4`.
+  - **Reglaj live**: Viteză maximă, Viteză minimă în curbe, `Kp`, `Ki`, `Kd`, `Kff` (anticipare neliniară), `Curvature Brake`, inversare motoare, polaritate linie și salvare permanentă în Flash (`NVS / Preferences`).
+  - **Mod Auto-Learn PID** (oprit implicit, activabil din telefon — tuner adaptiv online pe cost).
+  - **Wi-Fi ON/OFF** din telefon sau prin apăsare lungă (`>= 1.5s`) pe butonul `BOOT` (`GPIO0`) pentru mod cursă & economie de baterie.
+- **PID Anticipativ, Curbe 90° & Siguranță**:
+  - Frânare predictivă la intrarea în curbă, detector de viraje strânse `>= 90°`, traversare inteligentă a intersecțiilor/liniilor de start.
+  - Recuperare la pierderea liniei în 2 etape (`LOST_SEARCH` → `LOST_BACKTRACK` din buffer-ul de mișcare) + **oprire automată de siguranță** dacă iese de pe pistă, este ridicat în aer sau bateria 2S scade sub `6.40V`.
 
-![God of Cheese schematic with the buck input PWR_FLAG](docs/schematic.png)
+### Setări recomandate în Arduino IDE
+- **Board**: `ESP32S3 Dev Module`
+- **USB CDC On Boot**: `Enabled`
+- **Flash Size**: `16MB (128Mb)`
+- **PSRAM**: `OPI PSRAM`
+- **CPU Frequency**: `240MHz (WiFi)`
 
-[View or download the schematic PDF](docs/schematic.pdf).
+### Constante implicite optimizate prin simulare cinematică
+`targetV = 6.0V` | `maxSpd = 75%` | `cornerSpd = 38%` | `Kp = 1.05` | `Ki = 0.05` | `Kd = 0.042` | `Kff = 0.30` | `curvGain = 0.85`
 
-## Open the project
+---
 
-1. Clone or download the entire repository.
-2. Install **KiCad 10.0 or newer** with its standard symbol, footprint, and 3D model libraries.
-3. Open [`God_of_cheeseLFR.kicad_pro`](God_of_cheeseLFR.kicad_pro) in the KiCad Project Manager.
-4. Open the schematic or PCB from that project.
+## Documentație & Fișiere Ajutătoare pentru Intervenții Ulterioare
 
-Designed in **KiCad 10.0**. Project-specific libraries use `${KIPRJMOD}` paths so the project can be opened from a different computer.
+Toate ghidurile detaliate pentru modificări viitoare de cod, pinout și tuning se află în folderul [`notes/`](notes/):
+- [`notes/01_conexiuni_si_specificatii.txt`](notes/01_conexiuni_si_specificatii.txt) — Pinout complet `YD-ESP32-S3`, conector `J3` (`QTR-MD-16RC`), driver `DRV8833`, divizor baterie `2S` și funcționarea fiecărei piese.
+- [`notes/02_ghid_interventii_cod.txt`](notes/02_ghid_interventii_cod.txt) — Harta codului, sincronizarea Dual-Core, pini liberi/interziși și rețete rapide pentru extinderea firmware-ului.
+- [`notes/03_tuning_si_diagnostic.txt`](notes/03_tuning_si_diagnostic.txt) — Procedură de testare, reglaj PID pe pistă, utilizarea `Auto-Learn` și tabel de diagnostic.
+- [`datasheets/`](datasheets/) — Datasheet-urile oficiale PDF (`esp32-s3_datasheet_en.pdf`, `drv8833.pdf`).
 
-## Repository contents
+---
 
-| Path | Contents |
+## Structura completă a repository-ului
+
+| Cale | Conținut |
 | --- | --- |
-| `God_of_cheeseLFR.kicad_pro` | Main project and design settings |
-| `God_of_cheeseLFR.kicad_sch` | Circuit schematic |
-| `God_of_cheeseLFR.kicad_pcb` | Two-layer PCB layout |
-| `*.pretty/` | Custom footprints, including board artwork |
-| `symbols/` | Custom symbol libraries recovered from the schematic's embedded symbols |
-| `3dmodels/` | STEP, STL, and SolidWorks mechanical assets |
-| `fp-lib-table`, `sym-lib-table` | Portable project library tables |
-| `docs/` | PCB previews, schematic PDF, and validation reports |
-| `production/` | Existing Gerber archive, BOM, positions, designators, and IPC netlist |
+| [`God_of_Cheese_LFR/`](God_of_Cheese_LFR/) | **Firmware Arduino IDE** (`.ino` + `web_ui.h`) |
+| [`notes/`](notes/) | **Fișiere `.txt` ajutătoare** (conexiuni, ghid intervenții cod, tuning & diagnostic) |
+| [`datasheets/`](datasheets/) | Datasheet-uri PDF ale componentelor principale |
+| [`media/`](media/) | Fotografii reale ale robotului asamblat |
+| [`3dmodels/`](3dmodels/) | Modele mecanice 3D (`.step`, `.stp`, `.stl`) + [`custom_prints/`](3dmodels/custom_prints/) (suport teflon & roți `.3mf`) |
+| `God_of_cheeseLFR.kicad_*` | Proiectul **KiCad 10.0** (schemă electrică & PCB) |
+| `*.pretty/`, `symbols/` | Amprente și simboluri KiCad personalizate |
+| [`docs/`](docs/) | Exporturi PCB SVG (`pcb-front.svg`, `pcb-back.svg`), schemă PDF/PNG și rapoarte ERC/DRC |
+| [`Gerber/`](Gerber/), [`production/`](production/) | Fișiere de fabricație PCB (Gerber, BOM, positions, netlist) |
 
-## Design status
+---
 
-This is a hardware design snapshot. See [the validation notes](docs/validation.md) for checks run before publication and the outstanding findings.
+## Hardware — Schemă & PCB
 
-The updated schematic includes the input supply `PWR_FLAG` and passes ERC with **0 errors**; 19 connection-grid warnings remain.
+| Față PCB | Spate PCB (în oglindă) |
+| :---: | :---: |
+| ![PCB Front](docs/pcb-front.svg) | ![PCB Back](docs/pcb-back.svg) |
 
-The files in `production/` and `Gerber/` are preserved exports supplied with the project; they were **not regenerated** for this upload and their correspondence to the current PCB has not been established. Review the current design and regenerate fabrication outputs before ordering boards. Some BOM entries still contain generic values and empty supplier part numbers.
-
-Local backups, autosaves, editor history, caches, locks, and per-user KiCad settings are excluded from version control.
+[Vezi schema electrică PDF](docs/schematic.pdf) · [Vezi schema PNG](docs/schematic.png)
