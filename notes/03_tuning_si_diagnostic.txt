@@ -15,7 +15,7 @@ GHID DE TUNING PE PISTA SI DIAGNOSTIC - GOD OF CHEESE LFR V2
    - USB CDC On Boot : Enabled
 3. Conecteaza telefonul la Wi-Fi:
    - SSID  : GodOfCheese-LFR
-   - Parola: cheese1234
+   - Parola: esp12345
    - URL   : http://192.168.4.1
 4. Calibrare senzori:
    - Pune robotul cu bara de senzori deasupra liniei.

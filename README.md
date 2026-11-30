@@ -22,7 +22,7 @@ Codul principal se află în [**`God_of_Cheese_LFR/God_of_Cheese_LFR.ino`**](God
   - **Core 1**: buclă deterministă de mare viteză (`500+ Hz`) pentru citire paralelă pe registre GPIO a celor 16 senzori `QTR-MD-16RC`, calcul PID anticipativ și control PWM `20 kHz` (Slow-Decay) pe `DRV8833`.
   - **Core 0**: Wi-Fi SoftAP + Portal Captiv + Dashboard Web mobil + buton fizic `BOOT`.
 - **Control complet de pe telefon**:
-  - Conectare la Wi-Fi **`GodOfCheese-LFR`** (parola: **`cheese1234`**) → **`http://192.168.4.1`**.
+  - Conectare la Wi-Fi **`GodOfCheese-LFR`** (parola: **`esp12345`**) → **`http://192.168.4.1`**.
   - **START / STOP**, **Calibrare Auto (Sweep 2.4s)** / **Manuală (4s)**, grafic live cu cei 16 senzori și eroarea liniei.
   - **Limitare & compensare tensiune motoare (`3.0V – 8.4V`)** față de bateria 2S citită pe `GPIO4`.
   - **Reglaj live**: Viteză maximă, Viteză minimă în curbe, `Kp`, `Ki`, `Kd`, `Kff` (anticipare neliniară), `Curvature Brake`, inversare motoare, polaritate linie și salvare permanentă în Flash (`NVS / Preferences`).

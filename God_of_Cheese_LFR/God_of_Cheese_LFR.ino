@@ -16,7 +16,7 @@
  *    - CPU Frequency   : 240MHz (WiFi)
  *
  *  Conectare telefon:
- *    - Wi-Fi SSID: "GodOfCheese-LFR" | Parola: "cheese1234"
+ *    - Wi-Fi SSID: "GodOfCheese-LFR" | Parola: "esp12345"
  *    - Browser   : http://192.168.4.1 (sau portal captiv automat)
  * ============================================================================
  */
@@ -78,7 +78,7 @@ static const float    NOMINAL_2S_VOLT   = 7.80f;   // Fallback daca R1/R2 nu sun
 static const float    LOW_BAT_CUTOFF_V  = 6.40f;   // Protectie descarcare 2S Li-Po
 
 static const char* AP_SSID = "GodOfCheese-LFR";
-static const char* AP_PASS = "cheese1234";
+static const char* AP_PASS = "esp12345";
 
 // ============================================================================
 // 3. STRUCTURA DE CONFIGURARE & STARE
