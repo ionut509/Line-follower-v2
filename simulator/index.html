@@ -1,0 +1,991 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>God of Cheese LFR v2 — Simulator Complet &amp; Telemetrie</title>
+<style>
+  :root{
+    --bg:#090d16; --panel:#111827; --card:#1a2234; --border:#263147;
+    --accent:#f59e0b; --ok:#22c55e; --err:#ef4444; --info:#38bdf8;
+    --purp:#a855f7; --txt:#f1f5f9; --mut:#94a3b8;
+  }
+  *{box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;}
+  body{margin:0;background:var(--bg);color:var(--txt);font-size:13px;overflow-x:hidden;}
+  .app{display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:10px;padding:10px;min-height:100vh;}
+  @media(max-width:1080px){.app{grid-template-columns:1fr;}}
+
+  .left-col{display:flex;flex-direction:column;gap:10px;min-width:0;}
+  .right-col{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - 20px);overflow-y:auto;}
+  @media(max-width:1080px){.right-col{max-height:none;}}
+
+  .toolbar{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:8px 10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
+  .toolbar select,.toolbar button{background:var(--card);color:var(--txt);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:12px;font-weight:600;cursor:pointer;}
+  .toolbar button:hover{border-color:var(--accent);}
+  .toolbar button.active{background:var(--accent);color:#1e1000;border-color:var(--accent);}
+  .toolbar button.danger{border-color:#7f1d1d;color:#fca5a5;}
+  .toolbar button.danger.active{background:var(--err);color:#fff;}
+
+  .arena-wrap{background:#05080f;border:1px solid var(--border);border-radius:12px;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;}
+  canvas#arenaCanvas{width:100%;height:auto;display:block;cursor:grab;touch-action:none;}
+  canvas#arenaCanvas.drawing{cursor:crosshair;}
+  .arena-hint{position:absolute;bottom:8px;left:10px;background:rgba(9,13,22,.82);padding:4px 9px;border-radius:6px;font-size:11px;color:var(--mut);pointer-events:none;border:1px solid var(--border);}
+  .lap-banner{position:absolute;top:10px;left:10px;background:rgba(9,13,22,.85);padding:5px 10px;border-radius:8px;font-size:12px;font-weight:700;border:1px solid var(--border);pointer-events:none;}
+
+  .tele-strip{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:10px;display:grid;grid-template-columns:1fr 290px;gap:10px;align-items:center;}
+  @media(max-width:800px){.tele-strip{grid-template-columns:1fr;}}
+  .scope-box{background:#060911;border:1px solid var(--border);border-radius:8px;padding:6px;}
+  .scope-legend{display:flex;gap:12px;font-size:11px;color:var(--mut);margin-bottom:4px;flex-wrap:wrap;}
+  .leg-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;}
+  canvas#scopeCanvas{width:100%;height:110px;display:block;}
+  .kpis{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+  .kpi{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:6px 8px;}
+  .kpi .v{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;}
+  .kpi .k{font-size:10px;color:var(--mut);}
+
+  /* Phone control panel styles matching web_ui.h */
+  .card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px;}
+  .hdr{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;}
+  h2{margin:0;font-size:15px;color:var(--accent);}
+  .badge{padding:3px 9px;border-radius:999px;font-weight:700;font-size:11px;background:#334155;}
+  .b-run{background:#166534;color:#bbf7d0;} .b-stop{background:#7f1d1d;color:#fecaca;} .b-warn{background:#78350f;color:#fde68a;}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:7px;}
+  .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;}
+  .btn{border:none;border-radius:9px;padding:9px 8px;font-weight:700;font-size:13px;cursor:pointer;color:#fff;}
+  .btn:active{transform:scale(.97);}
+  .btn-start{background:var(--ok);color:#052e16;}
+  .btn-stop{background:var(--err);}
+  .btn-cal{background:var(--info);color:#082f49;}
+  .btn-save{background:var(--accent);color:#451a03;}
+  .btn-sec{background:#334155;color:var(--txt);}
+  .sensors{display:flex;align-items:flex-end;gap:2px;height:52px;background:#090d16;padding:5px;border-radius:8px;margin-top:8px;}
+  .sbar{flex:1;background:#263147;border-radius:2px 2px 0 0;height:100%;display:flex;align-items:flex-end;}
+  .sbar-fill{width:100%;background:var(--accent);border-radius:2px 2px 0 0;transition:height .05s;}
+  .pos-track{height:8px;background:#090d16;border-radius:999px;position:relative;margin-top:6px;overflow:hidden;}
+  .pos-dot{width:12px;height:8px;background:var(--ok);border-radius:999px;position:absolute;top:0;left:50%;transform:translateX(-50%);}
+  .row{display:flex;flex-direction:column;gap:3px;margin-bottom:7px;}
+  .lbl{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);}
+  .lbl b{color:var(--txt);font-variant-numeric:tabular-nums;}
+  input[type=range]{width:100%;accent-color:var(--accent);margin:0;}
+  .num-row{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;}
+  input[type=number]{width:78px;background:#090d16;border:1px solid var(--border);border-radius:7px;color:var(--txt);padding:4px 6px;font-size:12px;text-align:right;}
+  .sw-row{display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid #263147;font-size:12px;}
+  .sw-row:last-child{border-bottom:none;}
+  .toggle{position:relative;width:42px;height:22px;flex-shrink:0;}
+  .toggle input{opacity:0;width:0;height:0;}
+  .slider{position:absolute;inset:0;background:#475569;border-radius:999px;cursor:pointer;transition:.2s;}
+  .slider:before{content:"";position:absolute;height:16px;width:16px;left:3px;bottom:3px;background:#fff;border-radius:50%;transition:.2s;}
+  input:checked+.slider{background:var(--ok);}
+  input:checked+.slider:before{transform:translateX(20px);}
+  .draw-tools{display:none;gap:6px;align-items:center;padding-left:6px;border-left:1px solid var(--border);}
+  .draw-tools.show{display:flex;flex-wrap:wrap;}
+  .toast{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#0f172a;border:1px solid var(--accent);color:var(--txt);padding:7px 14px;border-radius:999px;font-weight:600;display:none;z-index:99;}
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- LEFT: ARENA + OSCILLOSCOPE -->
+  <div class="left-col">
+    <div class="toolbar">
+      <select id="trackSel" onchange="selectTrack(this.value)">
+        <option value="0">1. ROBOTEC Competition Circuit</option>
+        <option value="1">2. 90° &amp; Acute Hairpin Stress Test</option>
+        <option value="2">3. High-Speed + Broken Line Gap</option>
+        <option value="3">4. White Line on Black Arena</option>
+        <option value="4">5. Custom Draw Mode</option>
+      </select>
+      <button id="btnPlayPause" class="active" onclick="toggleSimPause()">Sim: ACTIV</button>
+      <button onclick="resetRobot()">Reset Pozitie</button>
+      <select id="simSpdSel" onchange="simSpeed=parseFloat(this.value)">
+        <option value="0.25">0.25x Slow-Mo</option>
+        <option value="0.5">0.5x</option>
+        <option value="1" selected>1.0x Real-Time</option>
+        <option value="2">2.0x Turbo</option>
+      </select>
+      <button id="btnHeat" class="active" onclick="showTrail=!showTrail;this.classList.toggle('active',showTrail)">Trasa Heatmap</button>
+      <button onclick="nudgeRobot()">Impinge pe aratura</button>
+      <button id="btnAir" class="danger" onclick="simAir=!simAir;this.classList.toggle('active',simAir)">Ridicare Aer</button>
+      <button id="btnLowBat" class="danger" onclick="toggleLowBat()">Bat 6.2V</button>
+
+      <div id="drawTools" class="draw-tools">
+        <button id="dtDraw" class="active" onclick="setDrawTool('draw')">Deseneaza</button>
+        <button id="dtErase" onclick="setDrawTool('erase')">Sterge</button>
+        <button id="dtPlace" onclick="setDrawTool('place')">Pune Robot</button>
+        <button onclick="clearCustomTrack()">Goleste</button>
+      </div>
+    </div>
+
+    <div class="arena-wrap">
+      <canvas id="arenaCanvas" width="1000" height="700"></canvas>
+      <div class="lap-banner" id="lapBanner">Tura: 0.00 s | Best: --.-- s</div>
+      <div class="arena-hint">Trage robotul cu mouse-ul (rotita = roteste unghiul) | Scroll pe canvas in Custom Draw = deseneaza traseu</div>
+    </div>
+
+    <div class="tele-strip">
+      <div class="scope-box">
+        <div class="scope-legend">
+          <span><i class="leg-dot" style="background:#f59e0b"></i>Eroare (-1..+1)</span>
+          <span><i class="leg-dot" style="background:#38bdf8"></i>Steer (-1..+1)</span>
+          <span><i class="leg-dot" style="background:#22c55e"></i>Motor L</span>
+          <span><i class="leg-dot" style="background:#f472b6"></i>Motor R</span>
+        </div>
+        <canvas id="scopeCanvas" width="600" height="110"></canvas>
+      </div>
+      <div class="kpis">
+        <div class="kpi"><div class="v" id="kSpd">0.00 m/s</div><div class="k">Viteza Robot</div></div>
+        <div class="kpi"><div class="v" id="kRms">0.000</div><div class="k">Eroare RMS</div></div>
+        <div class="kpi"><div class="v" id="kCurr">145 mA</div><div class="k">Consum Estimat</div></div>
+        <div class="kpi"><div class="v" id="kOff">0</div><div class="k">Iesiri Pista</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT: PHONE CONTROL DASHBOARD (1:1 PARITY WITH web_ui.h) -->
+  <div class="right-col">
+    <div class="card">
+      <div class="hdr">
+        <h2>God of Cheese LFR</h2>
+        <span id="stateBadge" class="badge">IDLE</span>
+      </div>
+      <div class="grid3" style="margin-top:8px;">
+        <div class="kpi"><div class="v" id="vbat">7.92 V</div><div class="k">Baterie 2S</div></div>
+        <div class="kpi"><div class="v" id="loopHz">500 Hz</div><div class="k">Bucla PID</div></div>
+        <div class="kpi"><div class="v" id="errVal">0.00</div><div class="k">Eroare Linie</div></div>
+      </div>
+      <div class="sensors" id="sBars"></div>
+      <div class="pos-track"><div class="pos-dot" id="posDot"></div></div>
+      <div class="grid2" style="margin-top:8px;">
+        <button class="btn btn-start" onclick="cmdStart()">START</button>
+        <button class="btn btn-stop" onclick="cmdStop()">STOP / FRANA</button>
+      </div>
+      <button class="btn btn-cal" style="width:100%;margin-top:7px;" onclick="cmdCalSweep()">Calibrare Auto (Sweep 2.4s)</button>
+    </div>
+
+    <div class="card">
+      <div class="hdr" style="margin-bottom:6px;"><b>Putere, Baterie 2S &amp; Viteza</b></div>
+      <div class="row">
+        <div class="lbl"><span>Simulare Tensiune Baterie 2S (VBAT)</span><b id="lblSimVbat">7.9 V</b></div>
+        <input type="range" id="simVbat" min="6.0" max="8.4" step="0.1" value="7.9" oninput="simVbat=parseFloat(this.value);updLbl('lblSimVbat',this.value+' V')">
+      </div>
+      <div class="row">
+        <div class="lbl"><span>Tensiune tinta motoare (Limitare V_mot)</span><b id="lblVmot">6.0 V</b></div>
+        <input type="range" id="targetV" min="3.0" max="8.4" step="0.1" value="6.0" oninput="cfg.targetV=parseFloat(this.value);updLbl('lblVmot',this.value+' V')">
+      </div>
+      <div class="row">
+        <div class="lbl"><span>Viteza maxima (Linie dreapta)</span><b id="lblMaxSpd">75 %</b></div>
+        <input type="range" id="maxSpd" min="15" max="100" step="1" value="75" oninput="cfg.maxSpd=parseInt(this.value);updLbl('lblMaxSpd',this.value+' %')">
+      </div>
+      <div class="row">
+        <div class="lbl"><span>Viteza minima curbe / 90&deg;</span><b id="lblMinSpd">38 %</b></div>
+        <input type="range" id="cornerSpd" min="10" max="85" step="1" value="38" oninput="cfg.cornerSpd=parseInt(this.value);updLbl('lblMinSpd',this.value+' %')">
+      </div>
+      <div class="row" style="margin-bottom:0;">
+        <div class="lbl"><span>Anticipare franare curba (curvGain)</span><b id="lblCurv">0.85</b></div>
+        <input type="range" id="curvGain" min="0.0" max="1.8" step="0.05" value="0.85" oninput="cfg.curvGain=parseFloat(this.value);updLbl('lblCurv',this.value)">
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="hdr" style="margin-bottom:6px;">
+        <b>Control PID Anticipativ</b>
+        <span style="font-size:11px;color:var(--mut);" id="learnInfo">Auto-Learn: Oprit</span>
+      </div>
+      <div class="row">
+        <div class="lbl"><span>Kp (Proportional)</span></div>
+        <div class="num-row">
+          <input type="range" id="kpR" min="0.1" max="3.0" step="0.02" value="1.05" oninput="syncP('kp',this.value)">
+          <input type="number" id="kp" step="0.01" value="1.05" onchange="syncP('kp',this.value)">
+        </div>
+      </div>
+      <div class="row">
+        <div class="lbl"><span>Ki (Integral - anti-windup)</span></div>
+        <div class="num-row">
+          <input type="range" id="kiR" min="0.0" max="0.5" step="0.005" value="0.05" oninput="syncP('ki',this.value)">
+          <input type="number" id="ki" step="0.005" value="0.05" onchange="syncP('ki',this.value)">
+        </div>
+      </div>
+      <div class="row">
+        <div class="lbl"><span>Kd (Derivativ filtrat)</span></div>
+        <div class="num-row">
+          <input type="range" id="kdR" min="0.0" max="0.20" step="0.002" value="0.042" oninput="syncP('kd',this.value)">
+          <input type="number" id="kd" step="0.002" value="0.042" onchange="syncP('kd',this.value)">
+        </div>
+      </div>
+      <div class="row">
+        <div class="lbl"><span>Kff (Anticipare neliniara)</span></div>
+        <div class="num-row">
+          <input type="range" id="kffR" min="0.0" max="1.0" step="0.02" value="0.30" oninput="syncP('kff',this.value)">
+          <input type="number" id="kff" step="0.01" value="0.30" onchange="syncP('kff',this.value)">
+        </div>
+      </div>
+      <div class="sw-row">
+        <div><b>Mod Auto-Learn PID</b><div style="font-size:10px;color:var(--mut);">Twiddle online pe cost (implicit OPRIT)</div></div>
+        <label class="toggle"><input type="checkbox" id="autoLearn" onchange="cfg.autoLearn=this.checked;if(this.checked)learner.reset();"><span class="slider"></span></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="hdr" style="margin-bottom:6px;"><b>Siguranta, Recuperare &amp; Consum</b></div>
+      <div class="sw-row">
+        <div><b>Linie Alba pe Fundal Negru</b></div>
+        <label class="toggle"><input type="checkbox" id="whiteLine" onchange="cfg.whiteLine=this.checked"><span class="slider"></span></label>
+      </div>
+      <div class="sw-row">
+        <div><b>Intoarcere pe Pista (Backtrack)</b></div>
+        <label class="toggle"><input type="checkbox" id="backtrackEn" checked onchange="cfg.backtrackEn=this.checked"><span class="slider"></span></label>
+      </div>
+      <div class="sw-row">
+        <div><b>Oprire Automata "Pe Aratura"</b></div>
+        <label class="toggle"><input type="checkbox" id="autoStopEn" checked onchange="cfg.autoStopEn=this.checked"><span class="slider"></span></label>
+      </div>
+      <div class="sw-row">
+        <div><b>IR Pulse Eco (economie LED QTR)</b></div>
+        <label class="toggle"><input type="checkbox" id="irPulse" checked onchange="cfg.irPulse=this.checked"><span class="slider"></span></label>
+      </div>
+      <div class="sw-row">
+        <div><b>Wi-Fi Activ (simulare consum)</b></div>
+        <label class="toggle"><input type="checkbox" id="wifiSim" checked onchange="wifiSimOn=this.checked"><span class="slider"></span></label>
+      </div>
+      <div class="row" style="margin-top:6px;">
+        <div class="lbl"><span>Timeout oprire iesire pista</span><b id="lblLostMs">550 ms</b></div>
+        <input type="range" id="lostMs" min="200" max="1500" step="50" value="550" oninput="cfg.lostMs=parseInt(this.value);updLbl('lblLostMs',this.value+' ms')">
+      </div>
+      <div class="grid2" style="margin-top:6px;">
+        <button class="btn btn-sec" onclick="resetDefaults()">Reset Valori Optime</button>
+        <button class="btn btn-save" onclick="copyCpp()">Copiaza Constante C++</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast">Copiat!</div>
+
+<script>
+// ============================================================================
+// 1. CONSTANTE FIZICE ROBOT & ARENA (4.0m x 2.8m, 500 px/m => 2000 x 1400 px)
+// ============================================================================
+const ARENA_W_M = 4.0, ARENA_H_M = 2.8;
+const PX_PER_M = 500;
+const OFF_W = 2000, OFF_H = 1400;
+
+const WHEEL_BASE = 0.115;       // m (115 mm)
+const SENSOR_OFFSET = 0.125;    // m (125 mm in fata axului)
+const MAX_WHEEL_8V4 = 1.85;     // m/s la 8.4V (N20 ~1000RPM @ 6V, roti 26mm)
+const QTR_TIMEOUT_US = 1800;
+const DT = 0.002;               // 500 Hz fix (2 ms)
+
+// Stari identice cu God_of_Cheese_LFR.ino
+const ST_IDLE = 'IDLE', ST_RUNNING = 'RUNNING', ST_CORNER_90_L = 'CORNER_90_L',
+      ST_CORNER_90_R = 'CORNER_90_R', ST_LOST_SEARCH = 'LOST_SEARCH',
+      ST_LOST_BACKTRACK = 'LOST_BACKTRACK', ST_OFF_TRACK_STOPPED = 'OFF_TRACK_STOPPED',
+      ST_CALIBRATING_SWEEP = 'CAL_SWEEP', ST_LOW_BATTERY = 'LOW_BATTERY';
+
+const cfg = {
+  kp: 1.05, ki: 0.05, kd: 0.042, kff: 0.30, curvGain: 0.85,
+  targetV: 6.0, maxSpd: 75, cornerSpd: 38, lostMs: 550,
+  autoLearn: false, whiteLine: false, backtrackEn: true, autoStopEn: true, irPulse: true
+};
+
+let simRunning = true, simSpeed = 1.0, showTrail = true;
+let simAir = false, simVbat = 7.9, wifiSimOn = true;
+let currentTrack = 0, drawTool = 'draw', isDrawing = false, lastDrawPt = null;
+let draggingRobot = false;
+
+// ============================================================================
+// 2. CANVAS & PISTE OFFSCREEN
+// ============================================================================
+const arenaCanvas = document.getElementById('arenaCanvas');
+const ctx = arenaCanvas.getContext('2d');
+const offCanvas = document.createElement('canvas');
+offCanvas.width = OFF_W; offCanvas.height = OFF_H;
+const offCtx = offCanvas.getContext('2d', { willReadFrequently: true });
+let trackPixels = null;
+
+const scopeCanvas = document.getElementById('scopeCanvas');
+const scopeCtx = scopeCanvas.getContext('2d');
+
+const TRACK_STARTS = [
+  { x: 1.15, y: 0.48, th: 0 },
+  { x: 1.10, y: 0.50, th: 0 },
+  { x: 1.55, y: 0.55, th: 0 },
+  { x: 1.15, y: 0.48, th: 0 },
+  { x: 1.00, y: 1.40, th: 0 }
+];
+let customStart = { x: 1.00, y: 1.40, th: 0 };
+
+function mToPx(m) { return m * PX_PER_M; }
+
+function buildTrack(idx) {
+  currentTrack = idx;
+  const isWhiteTrack = (idx === 3);
+  offCtx.fillStyle = isWhiteTrack ? '#0b0f17' : '#f8fafc';
+  offCtx.fillRect(0, 0, OFF_W, OFF_H);
+
+  offCtx.strokeStyle = isWhiteTrack ? '#ffffff' : '#0f172a';
+  offCtx.lineWidth = 10; // 20 mm (10 px @ 2 mm/px)
+  offCtx.lineCap = 'round';
+  offCtx.lineJoin = 'miter';
+  offCtx.miterLimit = 6;
+
+  if (idx === 0 || idx === 3) {
+    // Circuit complet: linie dreapta, curba larga, 90R, 90L, hairpin, chicane S, bucla retur
+    offCtx.beginPath();
+    offCtx.moveTo(mToPx(0.85), mToPx(0.48));
+    offCtx.lineTo(mToPx(2.90), mToPx(0.48));
+    offCtx.arc(mToPx(2.90), mToPx(0.93), mToPx(0.45), -Math.PI/2, 0, false);
+    offCtx.lineTo(mToPx(3.35), mToPx(1.85));
+    offCtx.lineTo(mToPx(2.55), mToPx(1.85)); // 90 deg R
+    offCtx.lineTo(mToPx(2.55), mToPx(2.35)); // 90 deg L
+    offCtx.arc(mToPx(2.25), mToPx(2.35), mToPx(0.30), 0, Math.PI, false); // hairpin
+    offCtx.lineTo(mToPx(1.95), mToPx(1.35));
+    offCtx.arc(mToPx(1.60), mToPx(1.35), mToPx(0.35), 0, -Math.PI, true); // S-chicane
+    offCtx.lineTo(mToPx(1.25), mToPx(2.25));
+    offCtx.arc(mToPx(0.85), mToPx(2.25), mToPx(0.40), 0, Math.PI, false);
+    offCtx.lineTo(mToPx(0.45), mToPx(0.88));
+    offCtx.arc(mToPx(0.85), mToPx(0.88), mToPx(0.40), Math.PI, 1.5*Math.PI, false);
+    offCtx.closePath();
+    offCtx.stroke();
+  } else if (idx === 1) {
+    // 90 deg & Acute Hairpin Stress Test
+    offCtx.beginPath();
+    offCtx.moveTo(mToPx(0.65), mToPx(0.50));
+    offCtx.lineTo(mToPx(3.25), mToPx(0.50));
+    offCtx.lineTo(mToPx(3.25), mToPx(1.30));
+    offCtx.lineTo(mToPx(2.20), mToPx(1.30));
+    offCtx.lineTo(mToPx(2.20), mToPx(2.25));
+    offCtx.lineTo(mToPx(1.45), mToPx(2.25));
+    offCtx.lineTo(mToPx(0.65), mToPx(1.45)); // 135 deg acute turn
+    offCtx.lineTo(mToPx(1.35), mToPx(1.45));
+    offCtx.lineTo(mToPx(1.35), mToPx(0.95));
+    offCtx.lineTo(mToPx(0.65), mToPx(0.95));
+    offCtx.closePath();
+    offCtx.stroke();
+  } else if (idx === 2) {
+    // High-Speed Stadium Oval + 11cm Broken Line Gap
+    offCtx.beginPath();
+    offCtx.moveTo(mToPx(1.25), mToPx(0.55));
+    offCtx.lineTo(mToPx(2.75), mToPx(0.55));
+    offCtx.arc(mToPx(2.75), mToPx(1.40), mToPx(0.85), -Math.PI/2, Math.PI/2, false);
+    offCtx.lineTo(mToPx(1.25), mToPx(2.25));
+    offCtx.arc(mToPx(1.25), mToPx(1.40), mToPx(0.85), Math.PI/2, 1.5*Math.PI, false);
+    offCtx.closePath();
+    offCtx.stroke();
+    // Gap de 11cm pe linia de jos pentru test LOST_SEARCH
+    offCtx.fillStyle = '#f8fafc';
+    offCtx.fillRect(mToPx(1.94), mToPx(2.20), mToPx(0.11), mToPx(0.10));
+  } else {
+    // Custom Draw Mode: linie de start scurta ca reper
+    offCtx.beginPath();
+    offCtx.moveTo(mToPx(0.70), mToPx(1.40));
+    offCtx.lineTo(mToPx(1.50), mToPx(1.40));
+    offCtx.stroke();
+  }
+
+  refreshTrackPixels();
+}
+
+function refreshTrackPixels() {
+  trackPixels = offCtx.getImageData(0, 0, OFF_W, OFF_H).data;
+}
+
+// ============================================================================
+// 3. STARE ROBOT, FIZICA SI ALGORITM 1:1 CU God_of_Cheese_LFR.ino
+// ============================================================================
+const bot = {
+  x: 1.15, y: 0.48, th: 0,
+  vl: 0, vr: 0, wheelAngleL: 0, wheelAngleR: 0,
+  state: ST_IDLE,
+  cmdL: 0, cmdR: 0, steer: 0, curErr: 0, curvPred: 0,
+  prevErr: 0, dFilt: 0, integral: 0, lastValidErr: 0, lastTurnDir: 1,
+  lostDurMs: 0, allSatMs: 0, lowBatMs: 0, calMs: 0,
+  simTimeMs: 0, lapStartMs: 0, bestLapMs: 0, lastCrossMs: -5000, prevX: 1.15,
+  offTrackCount: 0, rmsSum: 0, rmsCount: 0,
+  sensorsRaw: new Array(16).fill(120),
+  sensorsNorm: new Array(16).fill(0),
+  calMin: new Array(16).fill(110),
+  calMax: new Array(16).fill(1750),
+  histBuf: Array.from({length:20}, () => ({l:0, r:0})),
+  histHead: 0, lastHistMs: 0,
+  trail: [], scope: []
+};
+
+const learner = {
+  init: false, paramIdx: 0, dir: 1, dp: [0.06, 0.005],
+  bestCost: 1e9, winSqErr: 0, winDerivSq: 0, winCount: 0, zeroCross: 0, prevE: 0, winMs: 0, cost: 0,
+  reset() {
+    this.init = false; this.paramIdx = 0; this.dir = 1; this.dp = [0.06, 0.005];
+    this.bestCost = 1e9; this.winSqErr = 0; this.winDerivSq = 0; this.winCount = 0;
+    this.zeroCross = 0; this.winMs = 0;
+  },
+  feed(err, dErr, dtMs) {
+    if (!this.init) { this.reset(); this.init = true; }
+    this.winSqErr += err * err;
+    this.winDerivSq += dErr * dErr * 0.0004;
+    if ((err > 0.04 && this.prevE < -0.04) || (err < -0.04 && this.prevE > 0.04)) this.zeroCross++;
+    this.prevE = err;
+    this.winCount++;
+    this.winMs += dtMs;
+    if (this.winMs >= 450 && this.winCount > 30) {
+      const cost = (this.winSqErr / this.winCount) + 0.15 * (this.winDerivSq / this.winCount) + 0.004 * this.zeroCross;
+      this.cost = cost;
+      const key = this.paramIdx === 0 ? 'kp' : 'kd';
+      const minB = this.paramIdx === 0 ? 0.35 : 0.010;
+      const maxB = this.paramIdx === 0 ? 2.40 : 0.140;
+      if (this.bestCost > 1e8) {
+        this.bestCost = cost;
+        cfg[key] = clamp(cfg[key] + this.dp[this.paramIdx], minB, maxB);
+        this.dir = 1;
+      } else if (cost < this.bestCost * 0.98) {
+        this.bestCost = cost;
+        this.dp[this.paramIdx] = Math.min(this.dp[this.paramIdx] * 1.15, this.paramIdx === 0 ? 0.15 : 0.015);
+        this.paramIdx = (this.paramIdx + 1) % 2; this.dir = 1;
+        const nKey = this.paramIdx === 0 ? 'kp' : 'kd';
+        cfg[nKey] = clamp(cfg[nKey] + this.dp[this.paramIdx], this.paramIdx===0?0.35:0.01, this.paramIdx===0?2.4:0.14);
+      } else {
+        if (this.dir === 1) {
+          cfg[key] = clamp(cfg[key] - 2 * this.dp[this.paramIdx], minB, maxB);
+          this.dir = -1;
+        } else {
+          cfg[key] = clamp(cfg[key] + this.dp[this.paramIdx], minB, maxB);
+          this.dp[this.paramIdx] = Math.max(this.dp[this.paramIdx] * 0.75, this.paramIdx===0?0.01:0.001);
+          this.paramIdx = (this.paramIdx + 1) % 2; this.dir = 1;
+          const nKey = this.paramIdx === 0 ? 'kp' : 'kd';
+          cfg[nKey] = clamp(cfg[nKey] + this.dp[this.paramIdx], this.paramIdx===0?0.35:0.01, this.paramIdx===0?2.4:0.14);
+        }
+      }
+      syncUIFromCfg();
+      this.winSqErr = 0; this.winDerivSq = 0; this.winCount = 0; this.zeroCross = 0; this.winMs = 0;
+    }
+  }
+};
+
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+function sampleLumAt(px, py) {
+  if (px < 1 || py < 1 || px >= OFF_W - 1 || py >= OFF_H - 1) return 245;
+  const pts = [[0,0],[2,0],[-2,0],[0,2],[0,-2]];
+  let sum = 0;
+  for (let k = 0; k < 5; k++) {
+    const idx = ((py + pts[k][1]) * OFF_W + (px + pts[k][0])) * 4;
+    const w = k === 0 ? 2 : 1;
+    sum += trackPixels[idx] * w;
+  }
+  return sum / 6.0;
+}
+
+function readSimulatedQTR() {
+  const cosT = Math.cos(bot.th), sinT = Math.sin(bot.th);
+  const bx = bot.x + SENSOR_OFFSET * cosT;
+  const by = bot.y + SENSOR_OFFSET * sinT;
+  // Vector perpendicular dreapta: (-sinT, cosT)
+  for (let i = 0; i < 16; i++) {
+    if (simAir) {
+      bot.sensorsRaw[i] = QTR_TIMEOUT_US;
+    } else {
+      const off = (i - 7.5) * 0.008;
+      const sx = bx + off * (-sinT);
+      const sy = by + off * cosT;
+      const lum = sampleLumAt(Math.round(sx * PX_PER_M), Math.round(sy * PX_PER_M));
+      const refl = lum / 255.0;
+      bot.sensorsRaw[i] = Math.round(1750 - refl * 1640); // 110 (alb) .. 1750 (negru)
+    }
+    const denom = bot.calMax[i] - bot.calMin[i];
+    let val = denom > 20 ? ((bot.sensorsRaw[i] - bot.calMin[i]) * 1000) / denom : 0;
+    val = clamp(val, 0, 1000);
+    if (cfg.whiteLine) val = 1000 - val;
+    bot.sensorsNorm[i] = Math.round(val);
+  }
+}
+
+function stepPhysicsAndControl() {
+  const dtMs = DT * 1000;
+  bot.simTimeMs += dtMs;
+
+  // Low battery protection
+  if (simVbat < 6.40) {
+    bot.lowBatMs += dtMs;
+    if (bot.lowBatMs > 1000) {
+      bot.state = ST_LOW_BATTERY;
+      bot.cmdL = 0; bot.cmdR = 0;
+    }
+  } else {
+    bot.lowBatMs = 0;
+  }
+
+  const voltScale = clamp(cfg.targetV / simVbat, 0.15, 1.0);
+  readSimulatedQTR();
+
+  if (bot.state === ST_IDLE || bot.state === ST_OFF_TRACK_STOPPED || bot.state === ST_LOW_BATTERY) {
+    bot.cmdL = 0; bot.cmdR = 0; bot.steer = 0;
+  } else if (bot.state === ST_CALIBRATING_SWEEP) {
+    bot.calMs += dtMs;
+    for (let i = 0; i < 16; i++) {
+      if (bot.sensorsRaw[i] < bot.calMin[i]) bot.calMin[i] = bot.sensorsRaw[i];
+      if (bot.sensorsRaw[i] > bot.calMax[i]) bot.calMax[i] = bot.sensorsRaw[i];
+    }
+    const spd = 0.34;
+    if (bot.calMs < 600)       { bot.cmdL =  spd; bot.cmdR = -spd; }
+    else if (bot.calMs < 1800) { bot.cmdL = -spd; bot.cmdR =  spd; }
+    else                       { bot.cmdL =  spd; bot.cmdR = -spd; }
+    if (bot.calMs >= 2400) { bot.state = ST_IDLE; bot.cmdL = 0; bot.cmdR = 0; toast('Calibrare salvata!'); }
+  } else {
+    // BUCLA DE CURSA (1:1 cu God_of_Cheese_LFR.ino)
+    let sumVal = 0, weighted = 0, activeCnt = 0, leftCluster = 0, rightCluster = 0, satTimeoutCnt = 0;
+    for (let i = 0; i < 16; i++) {
+      const v = bot.sensorsNorm[i];
+      if (bot.sensorsRaw[i] >= QTR_TIMEOUT_US - 20) satTimeoutCnt++;
+      if (v > 180) activeCnt++;
+      if (i < 6 && v > 420) leftCluster++;
+      if (i >= 10 && v > 420) rightCluster++;
+      if (v > 60) { sumVal += v; weighted += v * (i * 1000); }
+    }
+
+    if (!cfg.whiteLine && satTimeoutCnt === 16 && activeCnt === 16) bot.allSatMs += dtMs;
+    else bot.allSatMs = 0;
+
+    const airLifted = bot.allSatMs > 160;
+    const crossingLine = (!cfg.whiteLine && satTimeoutCnt >= 12 && !airLifted);
+    const baseSpd = cfg.maxSpd / 100.0;
+    const cornerSpd = Math.min(baseSpd, cfg.cornerSpd / 100.0);
+
+    if (crossingLine) {
+      bot.lostDurMs = 0;
+      bot.state = ST_RUNNING;
+      bot.cmdL = baseSpd * 0.85;
+      bot.cmdR = baseSpd * 0.85;
+    } else if (airLifted || activeCnt === 0 || sumVal < 150) {
+      bot.lostDurMs += dtMs;
+      if (airLifted && cfg.autoStopEn) {
+        bot.state = ST_OFF_TRACK_STOPPED;
+        bot.cmdL = 0; bot.cmdR = 0; bot.offTrackCount++;
+      } else if (cfg.autoStopEn && bot.lostDurMs >= cfg.lostMs) {
+        bot.state = ST_OFF_TRACK_STOPPED;
+        bot.cmdL = 0; bot.cmdR = 0; bot.offTrackCount++;
+      } else if (cfg.backtrackEn && bot.lostDurMs > 180 && bot.lostDurMs < 420) {
+        bot.state = ST_LOST_BACKTRACK;
+        const idx = (bot.histHead - 3 + 20) % 20;
+        const revL = -clamp(bot.histBuf[idx].l, -0.45, 0.45) * 0.65;
+        const revR = -clamp(bot.histBuf[idx].r, -0.45, 0.45) * 0.65;
+        bot.cmdL = revL + bot.lastTurnDir * 0.22;
+        bot.cmdR = revR - bot.lastTurnDir * 0.22;
+      } else {
+        bot.state = ST_LOST_SEARCH;
+        const pivot = Math.max(cornerSpd, 0.42) * bot.lastTurnDir;
+        bot.cmdL = pivot;
+        bot.cmdR = -pivot;
+      }
+    } else {
+      bot.lostDurMs = 0;
+      const pos = weighted / sumVal;
+      bot.curErr = (pos - 7500.0) / 7500.0;
+      bot.lastValidErr = bot.curErr;
+      if (Math.abs(bot.curErr) > 0.12) bot.lastTurnDir = bot.curErr >= 0 ? 1 : -1;
+
+      bot.rmsSum += bot.curErr * bot.curErr;
+      bot.rmsCount++;
+
+      const rawD = (bot.curErr - bot.prevErr) / DT;
+      bot.dFilt = 0.72 * bot.dFilt + 0.28 * rawD;
+      bot.prevErr = bot.curErr;
+
+      if (Math.abs(bot.curErr) < 0.35) bot.integral = clamp(bot.integral + bot.curErr * DT, -0.25, 0.25);
+      else bot.integral *= 0.90;
+
+      if (cfg.autoLearn) learner.feed(bot.curErr, bot.dFilt, dtMs);
+
+      bot.curvPred = clamp(Math.abs(bot.curErr) * cfg.curvGain + Math.abs(bot.dFilt) * 0.045, 0, 1);
+      let targetSpeed = baseSpd - (baseSpd - cornerSpd) * bot.curvPred;
+
+      if (leftCluster >= 4 && rightCluster <= 1) {
+        bot.state = ST_CORNER_90_L;
+        targetSpeed = cornerSpd * 0.78;
+        bot.steer = -0.95;
+      } else if (rightCluster >= 4 && leftCluster <= 1) {
+        bot.state = ST_CORNER_90_R;
+        targetSpeed = cornerSpd * 0.78;
+        bot.steer = 0.95;
+      } else {
+        bot.state = ST_RUNNING;
+        bot.steer = cfg.kp * bot.curErr + cfg.ki * bot.integral + cfg.kd * bot.dFilt + cfg.kff * (bot.curErr * Math.abs(bot.curErr));
+      }
+
+      let cL = targetSpeed + bot.steer;
+      let cR = targetSpeed - bot.steer;
+      const maxMag = Math.max(Math.abs(cL), Math.abs(cR));
+      if (maxMag > 1.0) { cL /= maxMag; cR /= maxMag; }
+      bot.cmdL = cL; bot.cmdR = cR;
+
+      if (bot.simTimeMs - bot.lastHistMs >= 20) {
+        bot.lastHistMs = bot.simTimeMs;
+        bot.histBuf[bot.histHead] = { l: cL, r: cR };
+        bot.histHead = (bot.histHead + 1) % 20;
+      }
+    }
+  }
+
+  // Dinamica motoare + inertie + aderenta anvelope
+  const maxSpdAtV = MAX_WHEEL_8V4 * (simVbat / 8.4) * voltScale;
+  const tvl = clamp(bot.cmdL, -1, 1) * maxSpdAtV;
+  const tvr = clamp(bot.cmdR, -1, 1) * maxSpdAtV;
+  const alpha = DT / (0.025 + DT);
+  bot.vl += alpha * (tvl - bot.vl);
+  bot.vr += alpha * (tvr - bot.vr);
+
+  if (!simAir) {
+    const v = 0.5 * (bot.vl + bot.vr);
+    const omega = (bot.vl - bot.vr) / WHEEL_BASE; // >0 = dreapta (ceas)
+    // Derapaj lateral realist daca acceleratia centripeta depaseste aderenta (~6.8 m/s^2)
+    const latAcc = Math.abs(v * omega);
+    const slipFactor = latAcc > 6.8 ? Math.max(0.70, 6.8 / latAcc) : 1.0;
+    bot.prevX = bot.x;
+    bot.x += v * Math.cos(bot.th) * DT;
+    bot.y += v * Math.sin(bot.th) * DT;
+    bot.th += omega * slipFactor * DT;
+    bot.x = clamp(bot.x, 0.08, ARENA_W_M - 0.08);
+    bot.y = clamp(bot.y, 0.08, ARENA_H_M - 0.08);
+
+    // Cronometru tura la poarta de start
+    const st = currentTrack === 4 ? customStart : TRACK_STARTS[currentTrack];
+    if (bot.state !== ST_IDLE && bot.prevX < st.x && bot.x >= st.x && Math.abs(bot.y - st.y) < 0.14 && (bot.simTimeMs - bot.lastCrossMs > 2500)) {
+      if (bot.lastCrossMs > 0) {
+        const lap = bot.simTimeMs - bot.lastCrossMs;
+        if (bot.bestLapMs === 0 || lap < bot.bestLapMs) bot.bestLapMs = lap;
+      }
+      bot.lastCrossMs = bot.simTimeMs;
+      bot.lapStartMs = bot.simTimeMs;
+    }
+  }
+  bot.wheelAngleL += bot.vl * DT * 76;
+  bot.wheelAngleR += bot.vr * DT * 76;
+
+  // Istoric trasa & osciloscop (la fiecare 10 ms)
+  if (Math.round(bot.simTimeMs) % 10 === 0) {
+    if (bot.state !== ST_IDLE) {
+      bot.trail.push({ x: bot.x, y: bot.y, st: bot.state, curv: bot.curvPred });
+      if (bot.trail.length > 900) bot.trail.shift();
+    }
+    bot.scope.push({ e: bot.curErr, s: clamp(bot.steer,-1,1), l: bot.cmdL, r: bot.cmdR });
+    if (bot.scope.length > 260) bot.scope.shift();
+  }
+}
+
+// ============================================================================
+// 4. RANDARE ARENA, ROBOT SI OSCILOSCOP
+// ============================================================================
+function renderArena() {
+  const W = arenaCanvas.width, H = arenaCanvas.height;
+  const sx = W / ARENA_W_M, sy = H / ARENA_H_M;
+  ctx.clearRect(0, 0, W, H);
+  ctx.drawImage(offCanvas, 0, 0, W, H);
+
+  // Grila discreta 0.5m
+  ctx.strokeStyle = cfg.whiteLine ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)';
+  ctx.lineWidth = 1;
+  for (let gx = 0.5; gx < ARENA_W_M; gx += 0.5) { ctx.beginPath(); ctx.moveTo(gx*sx,0); ctx.lineTo(gx*sx,H); ctx.stroke(); }
+  for (let gy = 0.5; gy < ARENA_H_M; gy += 0.5) { ctx.beginPath(); ctx.moveTo(0,gy*sy); ctx.lineTo(W,gy*sy); ctx.stroke(); }
+
+  // Poarta de start
+  const st = currentTrack === 4 ? customStart : TRACK_STARTS[currentTrack];
+  ctx.save();
+  ctx.translate(st.x * sx, st.y * sy);
+  ctx.rotate(st.th);
+  ctx.strokeStyle = '#22c55e';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.moveTo(0, -24); ctx.lineTo(0, 24); ctx.stroke();
+  ctx.restore();
+
+  // Trasa Heatmap
+  if (showTrail && bot.trail.length > 1) {
+    ctx.lineWidth = 2.5;
+    for (let i = 1; i < bot.trail.length; i++) {
+      const p0 = bot.trail[i-1], p1 = bot.trail[i];
+      if (Math.hypot(p1.x - p0.x, p1.y - p0.y) > 0.15) continue;
+      let col = '#22c55e';
+      if (p1.st === ST_LOST_BACKTRACK) col = '#a855f7';
+      else if (p1.st === ST_CORNER_90_L || p1.st === ST_CORNER_90_R || p1.st === ST_LOST_SEARCH) col = '#ef4444';
+      else if (p1.curv > 0.35) col = '#f59e0b';
+      ctx.strokeStyle = col;
+      ctx.beginPath(); ctx.moveTo(p0.x * sx, p0.y * sy); ctx.lineTo(p1.x * sx, p1.y * sy); ctx.stroke();
+    }
+  }
+
+  // Randare Robot God of Cheese la scara reala (250 px/m)
+  ctx.save();
+  ctx.translate(bot.x * sx, bot.y * sy);
+  ctx.rotate(bot.th);
+  if (simAir) ctx.scale(1.12, 1.12);
+
+  const P = sx; // 250 px per meter
+  // Brate gri fata (spre bara QTR)
+  ctx.fillStyle = '#64748b';
+  ctx.fillRect(-0.01*P, -0.062*P, 0.135*P, 0.008*P);
+  ctx.fillRect(-0.01*P,  0.054*P, 0.135*P, 0.008*P);
+
+  // PCB alb spate
+  ctx.fillStyle = '#e2e8f0';
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 1.5;
+  ctx.fillRect(-0.045*P, -0.052*P, 0.068*P, 0.104*P);
+  ctx.strokeRect(-0.045*P, -0.052*P, 0.068*P, 0.104*P);
+
+  // Modul ESP32-S3 negru pe PCB
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(-0.030*P, -0.032*P, 0.045*P, 0.064*P);
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(-0.024*P, -0.018*P, 0.018*P, 0.036*P);
+
+  // Roti rosii JS2622 (26mm diametru x 22mm latime)
+  const drawWheel = (wy) => {
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(-0.013*P, wy - 0.011*P, 0.026*P, 0.022*P);
+    ctx.strokeStyle = '#991b1b';
+    ctx.strokeRect(-0.013*P, wy - 0.011*P, 0.026*P, 0.022*P);
+  };
+  drawWheel(-0.058*P);
+  drawWheel( 0.058*P);
+
+  // Bara neagra Pololu QTR-MD-16RC (128mm latime)
+  ctx.fillStyle = '#111827';
+  ctx.fillRect(SENSOR_OFFSET*P - 0.007*P, -0.066*P, 0.014*P, 0.132*P);
+
+  // Cei 16 senzori IR live
+  for (let i = 0; i < 16; i++) {
+    const off = (i - 7.5) * 0.008 * P;
+    const active = bot.sensorsNorm[i] > 280;
+    ctx.fillStyle = active ? '#22c55e' : '#334155';
+    ctx.beginPath();
+    ctx.arc(SENSOR_OFFSET * P, off, 2.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function renderScope() {
+  const W = scopeCanvas.width, H = scopeCanvas.height;
+  scopeCtx.fillStyle = '#060911';
+  scopeCtx.fillRect(0, 0, W, H);
+  scopeCtx.strokeStyle = '#1e293b';
+  scopeCtx.beginPath(); scopeCtx.moveTo(0, H/2); scopeCtx.lineTo(W, H/2); scopeCtx.stroke();
+  if (bot.scope.length < 2) return;
+  const plot = (key, col) => {
+    scopeCtx.strokeStyle = col;
+    scopeCtx.lineWidth = 1.6;
+    scopeCtx.beginPath();
+    for (let i = 0; i < bot.scope.length; i++) {
+      const x = (i / 259) * W;
+      const y = H/2 - bot.scope[i][key] * (H * 0.44);
+      if (i === 0) scopeCtx.moveTo(x, y); else scopeCtx.lineTo(x, y);
+    }
+    scopeCtx.stroke();
+  };
+  plot('e', '#f59e0b');
+  plot('s', '#38bdf8');
+  plot('l', '#22c55e');
+  plot('r', '#f472b6');
+}
+
+// ============================================================================
+// 5. UI BINDINGS, COMENZI & BUCLA PRINCIPALA ANIMATIE
+// ============================================================================
+const barsEl = document.getElementById('sBars');
+for (let i = 0; i < 16; i++) {
+  const d = document.createElement('div'); d.className = 'sbar';
+  d.innerHTML = `<div class="sbar-fill" id="sb${i}" style="height:4%"></div>`;
+  barsEl.appendChild(d);
+}
+
+function updLbl(id, txt) { document.getElementById(id).textContent = txt; }
+function syncP(k, v) {
+  cfg[k] = parseFloat(v);
+  document.getElementById(k).value = v;
+  document.getElementById(k + 'R').value = v;
+}
+function syncUIFromCfg() {
+  ['kp','ki','kd','kff'].forEach(k => {
+    const val = k === 'kd' ? cfg[k].toFixed(4) : cfg[k].toFixed(3);
+    if (document.activeElement.tagName !== 'INPUT') {
+      document.getElementById(k).value = val;
+      document.getElementById(k + 'R').value = cfg[k];
+    }
+  });
+}
+function toast(m) {
+  const t = document.getElementById('toast');
+  t.textContent = m; t.style.display = 'block';
+  setTimeout(() => t.style.display = 'none', 1700);
+}
+
+function cmdStart() {
+  if (bot.state === ST_LOW_BATTERY) { toast('Baterie slaba < 6.4V!'); return; }
+  bot.state = ST_RUNNING;
+  bot.prevErr = 0; bot.dFilt = 0; bot.integral = 0; bot.lostDurMs = 0;
+  bot.lapStartMs = bot.simTimeMs; bot.lastCrossMs = bot.simTimeMs;
+  learner.reset();
+}
+function cmdStop() { bot.state = ST_IDLE; bot.cmdL = 0; bot.cmdR = 0; }
+function cmdCalSweep() {
+  if (bot.state === ST_LOW_BATTERY) return;
+  bot.calMin.fill(QTR_TIMEOUT_US); bot.calMax.fill(0);
+  bot.calMs = 0; bot.state = ST_CALIBRATING_SWEEP;
+}
+function selectTrack(idx) {
+  idx = parseInt(idx);
+  const isWhite = (idx === 3);
+  cfg.whiteLine = isWhite;
+  document.getElementById('whiteLine').checked = isWhite;
+  document.getElementById('drawTools').classList.toggle('show', idx === 4);
+  arenaCanvas.classList.toggle('drawing', idx === 4 && drawTool !== 'place');
+  buildTrack(idx);
+  resetRobot();
+}
+function resetRobot() {
+  const st = currentTrack === 4 ? customStart : TRACK_STARTS[currentTrack];
+  bot.x = st.x; bot.y = st.y; bot.th = st.th;
+  bot.vl = 0; bot.vr = 0; bot.state = ST_IDLE;
+  bot.lostDurMs = 0; bot.allSatMs = 0; bot.rmsSum = 0; bot.rmsCount = 0;
+  bot.bestLapMs = 0; bot.trail = []; bot.scope = [];
+}
+function toggleSimPause() {
+  simRunning = !simRunning;
+  const b = document.getElementById('btnPlayPause');
+  b.textContent = simRunning ? 'Sim: ACTIV' : 'Sim: PAUZA';
+  b.classList.toggle('active', simRunning);
+}
+function nudgeRobot() {
+  bot.y += 0.085 * (Math.random() > 0.5 ? 1 : -1);
+  bot.th += 0.55 * (Math.random() > 0.5 ? 1 : -1);
+  toast('Robot impins de pe linie!');
+}
+function toggleLowBat() {
+  const btn = document.getElementById('btnLowBat');
+  const active = btn.classList.toggle('active');
+  simVbat = active ? 6.2 : 7.9;
+  document.getElementById('simVbat').value = simVbat;
+  updLbl('lblSimVbat', simVbat.toFixed(1) + ' V');
+}
+function resetDefaults() {
+  Object.assign(cfg, { kp:1.05, ki:0.05, kd:0.042, kff:0.30, curvGain:0.85, targetV:6.0, maxSpd:75, cornerSpd:38, lostMs:550 });
+  document.getElementById('targetV').value = 6.0; updLbl('lblVmot','6.0 V');
+  document.getElementById('maxSpd').value = 75; updLbl('lblMaxSpd','75 %');
+  document.getElementById('cornerSpd').value = 38; updLbl('lblMinSpd','38 %');
+  document.getElementById('curvGain').value = 0.85; updLbl('lblCurv','0.85');
+  document.getElementById('lostMs').value = 550; updLbl('lblLostMs','550 ms');
+  syncUIFromCfg();
+  toast('Constante optime restaurate!');
+}
+function copyCpp() {
+  const txt = `cfg.kp=${cfg.kp.toFixed(3)}f; cfg.ki=${cfg.ki.toFixed(3)}f; cfg.kd=${cfg.kd.toFixed(4)}f; cfg.kff=${cfg.kff.toFixed(3)}f; cfg.curvGain=${cfg.curvGain.toFixed(2)}f; cfg.targetV=${cfg.targetV.toFixed(1)}f; cfg.maxSpd=${cfg.maxSpd}; cfg.cornerSpd=${cfg.cornerSpd};`;
+  navigator.clipboard?.writeText(txt);
+  toast('Constante C++ copiate!');
+}
+function setDrawTool(t) {
+  drawTool = t;
+  ['dtDraw','dtErase','dtPlace'].forEach(id => document.getElementById(id).classList.remove('active'));
+  document.getElementById(t==='draw'?'dtDraw':t==='erase'?'dtErase':'dtPlace').classList.add('active');
+  arenaCanvas.classList.toggle('drawing', currentTrack === 4 && t !== 'place');
+}
+function clearCustomTrack() {
+  offCtx.fillStyle = cfg.whiteLine ? '#0b0f17' : '#f8fafc';
+  offCtx.fillRect(0, 0, OFF_W, OFF_H);
+  refreshTrackPixels();
+}
+
+// Mouse / Touch interaction pe Arena (Drag Robot & Custom Draw)
+function canvasToMeters(e) {
+  const rect = arenaCanvas.getBoundingClientRect();
+  const nx = (e.clientX - rect.left) / rect.width;
+  const ny = (e.clientY - rect.top) / rect.height;
+  return { x: nx * ARENA_W_M, y: ny * ARENA_H_M };
+}
+arenaCanvas.addEventListener('pointerdown', e => {
+  const pt = canvasToMeters(e);
+  if (currentTrack === 4 && drawTool !== 'place') {
+    isDrawing = true; lastDrawPt = pt;
+    return;
+  }
+  if (currentTrack === 4 && drawTool === 'place') {
+    customStart.x = pt.x; customStart.y = pt.y;
+    bot.x = pt.x; bot.y = pt.y;
+    return;
+  }
+  draggingRobot = true;
+  bot.x = pt.x; bot.y = pt.y; bot.vl = 0; bot.vr = 0;
+});
+arenaCanvas.addEventListener('pointermove', e => {
+  const pt = canvasToMeters(e);
+  if (isDrawing) {
+    offCtx.strokeStyle = drawTool === 'erase' ? (cfg.whiteLine?'#0b0f17':'#f8fafc') : (cfg.whiteLine?'#ffffff':'#0f172a');
+    offCtx.lineWidth = drawTool === 'erase' ? 32 : 10;
+    offCtx.lineCap = 'round';
+    offCtx.beginPath(); offCtx.moveTo(mToPx(lastDrawPt.x), mToPx(lastDrawPt.y));
+    offCtx.lineTo(mToPx(pt.x), mToPx(pt.y)); offCtx.stroke();
+    lastDrawPt = pt;
+    refreshTrackPixels();
+  } else if (draggingRobot) {
+    bot.x = clamp(pt.x, 0.1, ARENA_W_M - 0.1);
+    bot.y = clamp(pt.y, 0.1, ARENA_H_M - 0.1);
+  }
+});
+window.addEventListener('pointerup', () => { isDrawing = false; draggingRobot = false; });
+arenaCanvas.addEventListener('wheel', e => {
+  if (draggingRobot) { e.preventDefault(); bot.th += Math.sign(e.deltaY) * 0.18; }
+}, { passive: false });
+
+function updateDashboardDOM() {
+  const b = document.getElementById('stateBadge');
+  b.textContent = bot.state;
+  const isRun = [ST_RUNNING, ST_CORNER_90_L, ST_CORNER_90_R, ST_LOST_SEARCH, ST_LOST_BACKTRACK].includes(bot.state);
+  b.className = 'badge ' + (isRun ? 'b-run' : (bot.state===ST_OFF_TRACK_STOPPED||bot.state===ST_LOW_BATTERY ? 'b-stop' : 'b-warn'));
+
+  document.getElementById('vbat').textContent = simVbat.toFixed(2) + ' V';
+  document.getElementById('errVal').textContent = bot.curErr.toFixed(2);
+  document.getElementById('posDot').style.left = ((bot.curErr + 1) * 50) + '%';
+  for (let i = 0; i < 16; i++) {
+    document.getElementById('sb' + i).style.height = Math.max(4, Math.min(100, bot.sensorsNorm[i] / 10)) + '%';
+  }
+
+  const speedMs = Math.abs(0.5 * (bot.vl + bot.vr));
+  document.getElementById('kSpd').textContent = speedMs.toFixed(2) + ' m/s';
+  document.getElementById('kRms').textContent = (bot.rmsCount > 0 ? Math.sqrt(bot.rmsSum / bot.rmsCount) : 0).toFixed(3);
+  document.getElementById('kOff').textContent = bot.offTrackCount;
+
+  // Estimare curent (mA): ESP32 (~85mA) + Wi-Fi (~95mA) + IR LEDs (~45mA sau ~6mA pulsat) + motoare
+  const motMa = (Math.abs(bot.cmdL) + Math.abs(bot.cmdR)) * 420 * (cfg.targetV / 6.0);
+  const irMa = cfg.irPulse ? (isRun ? 8 : 2) : (isRun ? 48 : 0);
+  const wifiMa = wifiSimOn ? 95 : 0;
+  document.getElementById('kCurr').textContent = Math.round(85 + wifiMa + irMa + motMa) + ' mA';
+
+  const curLap = (bot.state !== ST_IDLE) ? ((bot.simTimeMs - bot.lastCrossMs) / 1000).toFixed(2) : '0.00';
+  const bestLap = bot.bestLapMs > 0 ? (bot.bestLapMs / 1000).toFixed(2) : '--.--';
+  document.getElementById('lapBanner').textContent = `Tura: ${curLap} s | Best: ${bestLap} s`;
+
+  document.getElementById('learnInfo').textContent = cfg.autoLearn
+    ? `Auto-Learn ACTIV | Cost: ${learner.cost.toFixed(4)}`
+    : 'Auto-Learn: Oprit';
+}
+
+let lastFrameTs = performance.now(), accum = 0;
+function animLoop(ts) {
+  const dtReal = Math.min(0.05, (ts - lastFrameTs) / 1000);
+  lastFrameTs = ts;
+  if (simRunning) {
+    accum += dtReal * simSpeed;
+    let steps = 0;
+    while (accum >= DT && steps < 25) {
+      stepPhysicsAndControl();
+      accum -= DT;
+      steps++;
+    }
+  }
+  renderArena();
+  renderScope();
+  updateDashboardDOM();
+  requestAnimationFrame(animLoop);
+}
+
+buildTrack(0);
+resetRobot();
+requestAnimationFrame(animLoop);
+</script>
+</body>
+</html>

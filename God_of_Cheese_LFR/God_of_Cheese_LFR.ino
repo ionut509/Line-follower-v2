@@ -612,7 +612,7 @@ void controlTask(void* pv) {
         if (lostStartMs == 0) lostStartMs = nowMs;
         uint32_t lostDur = nowMs - lostStartMs;
 
-        if (airLifted && cfg.autoStopEn && lostDur > 150) {
+        if (airLifted && cfg.autoStopEn) {
           state = ST_OFF_TRACK_STOPPED;
           brakeMotors();
           delay(40);
@@ -628,16 +628,16 @@ void controlTask(void* pv) {
           int idx = (histHead - 3 + HIST_LEN) % HIST_LEN;
           float revL = -constrain(histBuf[idx].l, -0.45f, 0.45f) * 0.65f;
           float revR = -constrain(histBuf[idx].r, -0.45f, 0.45f) * 0.65f;
-          // Adauga bias spre ultima directie cunoscuta a liniei
-          cmdL = revL - lastTurnDir * 0.22f;
-          cmdR = revR + lastTurnDir * 0.22f;
+          // Adauga bias spre ultima directie cunoscuta a liniei (cmdL = +steer, cmdR = -steer)
+          cmdL = revL + lastTurnDir * 0.22f;
+          cmdR = revR - lastTurnDir * 0.22f;
           setMotors(cmdL, cmdR, voltScale);
         } else {
           // Etapa 1: Pivotare agresiva spre ultima parte unde a fost vazuta linia
           state = ST_LOST_SEARCH;
           float pivot = fmaxf(cornerSpd, 0.42f) * (float)lastTurnDir;
-          cmdL = -pivot;
-          cmdR =  pivot;
+          cmdL =  pivot;
+          cmdR = -pivot;
           setMotors(cmdL, cmdR, voltScale);
         }
       } else {
