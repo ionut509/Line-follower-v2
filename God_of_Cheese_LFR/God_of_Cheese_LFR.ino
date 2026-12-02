@@ -292,8 +292,9 @@ void setChannelSlowDecay(uint8_t p1, uint8_t p2, float speedNorm, float voltScal
 void setMotors(float leftSpd, float rightSpd, float voltScale) {
   if (cfg.invA) leftSpd  = -leftSpd;
   if (cfg.invB) rightSpd = -rightSpd;
-  setChannelSlowDecay(PIN_AIN1, PIN_AIN2, leftSpd,  voltScale);
-  setChannelSlowDecay(PIN_BIN1, PIN_BIN2, rightSpd, voltScale);
+  // Pe PCB, canalul B (BIN1/2) este motorul stang, iar canalul A (AIN1/2) este motorul drept
+  setChannelSlowDecay(PIN_BIN1, PIN_BIN2, leftSpd,  voltScale);
+  setChannelSlowDecay(PIN_AIN1, PIN_AIN2, rightSpd, voltScale);
 }
 
 void coastMotors() {
